@@ -38,9 +38,8 @@ class Entry {
         List<Item> b = base();
         if (dayLo < 0) return b;
         if (dayOf != b || dayN != b.size() || dayList == null || dayCLo != dayLo || dayCHi != dayHi) {
-            java.util.TimeZone tz = java.util.TimeZone.getDefault();
             List<Item> r = new ArrayList<Item>();
-            for (Item it : b) { int k = FxLogic.dayKey(it.ts, tz); if (k >= dayLo && k <= dayHi) r.add(it); }
+            for (Item it : b) { int k = FxLogic.dayKey(it.ts, it.zone()); if (k >= dayLo && k <= dayHi) r.add(it); }
             dayOf = b;
             dayN = b.size();
             dayCLo = dayLo;

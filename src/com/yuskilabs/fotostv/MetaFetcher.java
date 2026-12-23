@@ -118,6 +118,13 @@ class MetaFetcher {
         }
     }
 
+    /** ¿El fallo es de la red (y conviene volver a intentarlo) o es que el servidor ha contestado que no hay nada? */
+    static boolean netFail(Throwable t) {
+        if (!(t instanceof java.io.IOException)) return false;
+        String s = String.valueOf(t.getMessage());
+        return !s.contains("edirecci") && (!s.startsWith("Error HTTP 4") || s.startsWith("Error HTTP 429") || s.startsWith("Error HTTP 408"));
+    }
+
     /** Olvida las fotos guardadas como «sin GPS»: se vuelven a mirar la próxima vez que se muestren. Devuelve cuántas eran. */
     static int forgetMissingGps(Context c) {
         SharedPreferences m = Prefs.meta(c);
@@ -132,17 +139,19 @@ class MetaFetcher {
             }
         }
         e.apply();
+        try { n = Math.max(n, GeoIndex.get(c).forgetNoGps(null)); } catch (Throwable ignored) { }
         return n;
     }
 
     /** Ubicación según la ficha de Google (la que muestra Google Fotos, aunque el archivo no la lleve). */
-    private static double[] googleGps(Item it, StringBuilder dump) {
+    private static double[] googleGps(Item it, StringBuilder dump, boolean[] fail) {
         if (it.id.length() == 0 || it.akey.length() == 0) return null;
         try {
             org.json.JSONArray info = AlbumFetcher.photoInfo(it.id, it.akey);
             if (dump != null) { abbrev(info, dump, 0); }
             return findGeo(info, 0);
         } catch (Throwable t) {
+            if (netFail(t)) fail[0] = true;
             if (dump != null) dump.append("sin ficha de Google");
             return null;
         }
@@ -233,7 +242,7 @@ class MetaFetcher {
     }
 
     /** Ubicación de la parte de vídeo: dentro de lo ya leído, dentro del ZIP o en el final de «=dv» (donde el iPhone guarda los metadatos). */
-    private static double[] videoGps(Item it, byte[] head) {
+    private static double[] videoGps(Item it, byte[] head, boolean[] fail) {
         try {
             byte[][] z = unzip(head);
             double[] g = scanIso6709(z[1] != null ? z[1] : null);
@@ -262,7 +271,7 @@ class MetaFetcher {
                 try { in.close(); } catch (Exception ignored) { }
                 c.disconnect();
             }
-        } catch (Throwable ignored) { return null; }
+        } catch (Throwable t) { if (netFail(t)) fail[0] = true; return null; }
     }
 
     /** Igual, pero solo para las fotos de la lista (un álbum). */
@@ -277,6 +286,9 @@ class MetaFetcher {
             if (dv != null && !dv.contains("\"lat\"")) e.remove(dk);
         }
         e.apply();
+        List<String> ks = new java.util.ArrayList<String>();
+        for (Item it : items) ks.add(it.key());
+        try { n = Math.max(n, GeoIndex.get(c).forgetNoGps(ks)); } catch (Throwable ignored) { }
         return n;
     }
 
@@ -284,7 +296,10 @@ class MetaFetcher {
     private static final long RECHECK_MS = 6L * 60 * 60 * 1000;
 
     /** Devuelve {lat, lon, fecha_ms}; lat/lon NaN si no hay GPS, fecha 0 si no hay. */
-    static double[] exif(Context c, Item it) {
+    static double[] exif(Context c, Item it) { return exif(c, it, new boolean[1]); }
+
+    /** Igual; fail[0] = true si no se ha podido mirar por un fallo de red (entonces no se apunta como «sin ubicación»). */
+    static double[] exif(Context c, Item it, boolean[] fail) {
         SharedPreferences m = Prefs.meta(c);
         String k = "x_" + it.key();
         String cached = m.getString(k, null);
@@ -312,8 +327,8 @@ class MetaFetcher {
             float[] ll = new float[2];
             if (ex != null && ex.getLatLong(ll) && !(ll[0] == 0f && ll[1] == 0f)) { r[0] = ll[0]; r[1] = ll[1]; }
             else {
-                double[] g = videoGps(it, head);       // Live Photo / vídeo: la ubicación va en la parte de vídeo
-                if (g == null) g = googleGps(it, null);  // la que tiene Google en su ficha
+                double[] g = videoGps(it, head, fail);       // Live Photo / vídeo: la ubicación va en la parte de vídeo
+                if (g == null) g = googleGps(it, null, fail);  // la que tiene Google en su ficha
                 if (g != null) { r[0] = g[0]; r[1] = g[1]; }
             }
             String dt = ex == null ? null : ex.getAttribute("DateTimeOriginal");
@@ -322,8 +337,9 @@ class MetaFetcher {
                 try { r[2] = new SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).parse(dt).getTime(); }
                 catch (Exception ignored) { }
             }
-            m.edit().putString(k, r[0] + ";" + r[1] + ";" + r[2] + ";" + System.currentTimeMillis()).apply();
-        } catch (Throwable ignored) { }
+            if (!Double.isNaN(r[0])) fail[0] = false;
+            if (!fail[0]) m.edit().putString(k, r[0] + ";" + r[1] + ";" + r[2] + ";" + System.currentTimeMillis()).apply();
+        } catch (Throwable t) { if (netFail(t)) fail[0] = true; }
         return r;
     }
 
@@ -397,11 +413,11 @@ class MetaFetcher {
             float[] ll = new float[2];
             if (ex != null && ex.getLatLong(ll) && !(ll[0] == 0f && ll[1] == 0f)) { d.lat = ll[0]; d.lon = ll[1]; }
             else {
-                double[] g = videoGps(it, head);
+                double[] g = videoGps(it, head, new boolean[1]);
                 if (g != null) { d.lat = g[0]; d.lon = g[1]; d.note += ", ubicación del vídeo"; }
                 else {
                     StringBuilder dump = new StringBuilder();
-                    g = googleGps(it, dump);
+                    g = googleGps(it, dump, new boolean[1]);
                     if (g != null) { d.lat = g[0]; d.lon = g[1]; d.note += ", ubicación de la ficha de Google"; }
                     else d.dump = dump.toString();
                 }
@@ -468,6 +484,26 @@ class MetaFetcher {
         } catch (Throwable t) { return null; }
     }
 
+    /**
+     * Cámara de una foto para «Leer cámaras»: con el principio de un JPEG basta; las HEIC y las Live Photos (ZIP) necesitan
+     * leer más. "" si no la lleva; si no hay red, falla.
+     */
+    static String readCam(Item it) throws java.io.IOException {
+        try {
+            byte[] head = AlbumFetcher.get(it.url + "=d", 160 * 1024);
+            if (head.length > 1 && (head[0] & 0xFF) == 0xFF && (head[1] & 0xFF) == 0xD8) return camFromHead(head);
+            byte[] img = imageBytes(AlbumFetcher.get(it.url + "=d", HEAD_BYTES));
+            try {
+                ExifInterface ex = (ExifInterface) ExifInterface.class
+                        .getConstructor(InputStream.class).newInstance(new ByteArrayInputStream(img));
+                return GeoIndex.camName(tag(ex, "Make"), tag(ex, "Model"));
+            } catch (Throwable t) { return ""; }
+        } catch (java.io.IOException e) {
+            if (netFail(e)) throw e;
+            return "";
+        }
+    }
+
     /** Cámara («Apple iPhone 13») según el EXIF del principio de una foto; "" si no es JPEG o no la lleva. */
     static String camFromHead(byte[] head) {
         try {
@@ -517,13 +553,20 @@ class MetaFetcher {
      * Nombre del lugar. En España: «Localidad, Provincia» (o solo la ciudad si es capital de su provincia).
      * Fuera de España: «Localidad, País» (en español y con letras latinas), sin condados ni comarcas; siempre con localidad.
      */
-    static String place(Context c, double lat, double lon) {
+    static String place(Context c, double lat, double lon) { return place(c, lat, lon, null); }
+
+    /**
+     * Igual, para el índice de lugares: si lo guardado está a medias se vuelve a pedir, y deja en info[0] si el servidor de
+     * nombres ha contestado y en info[1] si el nombre está completo (localidad y provincia o país).
+     */
+    static String place(Context c, double lat, double lon, boolean[] info) {
         if (Double.isNaN(lat)) return null;
         SharedPreferences m = Prefs.meta(c);
         String k = String.format(Locale.US, "p8_%.2f,%.2f", lat, lon);
         if (m.contains(k)) {
             long t = m.getLong(k + "_t", 0);
-            if (t == 0 || System.currentTimeMillis() - t < 24L * 60 * 60 * 1000) return m.getString(k, null);
+            if (t == 0 && info != null) info[0] = info[1] = true;
+            if (t == 0 || (info == null && System.currentTimeMillis() - t < 24L * 60 * 60 * 1000)) return m.getString(k, null);
         }
         String cc = null, town = null, region = null, rgEs = null, loc = null, sub = null, subAdm = null;
         try {
@@ -546,8 +589,9 @@ class MetaFetcher {
         boolean es = cc != null && "ES".equalsIgnoreCase(cc);
         // OpenStreetMap (detalle de localidad): país, provincia y localidad aunque el equipo no tenga Geocoder (Fire TV)
         String q14 = null, hamlet = null;
+        boolean[] net = new boolean[]{true}, ans = new boolean[1];
         {
-            JSONObject a = osm(lat, lon, 14);
+            JSONObject a = osm(lat, lon, 14, ans);
             if (a != null) {
                 String ncc = a.optString("country_code", "");
                 if (ncc.length() > 0) { cc = ncc; es = "es".equalsIgnoreCase(ncc); }
@@ -566,7 +610,7 @@ class MetaFetcher {
             // fuera de España: la ciudad (no el barrio ni el distrito), con el nombre en castellano si OpenStreetMap lo tiene
             town = loc != null ? loc : q14;
             try { Thread.sleep(1100); } catch (InterruptedException ignored) { }
-            JSONObject a10 = osm(lat, lon, 10);
+            JSONObject a10 = osm(lat, lon, 10, net);
             if (a10 != null) {
                 String q = firstLatin(a10.optString("city", null), a10.optString("town", null), a10.optString("village", null),
                         a10.optString("municipality", null));
@@ -574,7 +618,7 @@ class MetaFetcher {
             }
         } else if (town == null) {
             try { Thread.sleep(1100); } catch (InterruptedException ignored) { }
-            JSONObject a10 = osm(lat, lon, 10);
+            JSONObject a10 = osm(lat, lon, 10, net);
             if (a10 != null) {
                 String q = firstLatin(a10.optString("city", null), a10.optString("town", null), a10.optString("village", null),
                         a10.optString("municipality", null));
@@ -584,9 +628,12 @@ class MetaFetcher {
         }
         // Zahara de los Atunes y Atlanterra (pedanía de Barbate): OpenStreetMap las da como Barbate
         if (town != null && town.equalsIgnoreCase("Barbate") && lat > 36.08 && lat < 36.165 && lon > -5.885 && lon < -5.78) town = "Zahara de los Atunes";
-        if (town == null) town = nearestPlace(lat, lon);   // mar abierto, campo: el núcleo habitado más cercano
+        if (town == null) town = nearestPlace(lat, lon, net);   // mar abierto, campo: el núcleo habitado más cercano
         if (town == null) town = sub != null ? sub : subAdm;
-        boolean complete = town != null;
+        // definitivo solo si han contestado todos y hay localidad y sitio mayor; si no, se vuelve a pedir más adelante
+        boolean complete = town != null && ans[0] && net[0]
+                && (es ? isla(lat, lon) != null || rgEs != null || region != null : countryName(cc) != null);
+        if (info != null) { info[0] = ans[0]; info[1] = complete; }
         String name;
         if (es) {
             String isla = isla(lat, lon);   // Baleares y Canarias: la isla, no la provincia
@@ -621,13 +668,16 @@ class MetaFetcher {
         return null;
     }
 
-    /** Respuesta «address» de Nominatim (nivel de detalle zoom) en castellano o inglés; null si falla. */
-    private static JSONObject osm(double lat, double lon, int zoom) {
+    /** Respuesta «address» de Nominatim (nivel de detalle zoom) en castellano o inglés; null si falla. ok[0] = si el servidor ha contestado. */
+    private static JSONObject osm(double lat, double lon, int zoom, boolean[] ok) {
+        ok[0] = false;
         try {
             String url = String.format(Locale.US,
                     "https://nominatim.openstreetmap.org/reverse?format=json&zoom=%d&lat=%.5f&lon=%.5f&accept-language=", zoom, lat, lon)
                     + URLEncoder.encode("es,en", "UTF-8");
-            return new JSONObject(new String(AlbumFetcher.get(url), "UTF-8")).getJSONObject("address");
+            JSONObject r = new JSONObject(new String(AlbumFetcher.get(url), "UTF-8"));
+            ok[0] = true;
+            return r.getJSONObject("address");           // en alta mar contesta sin «address»
         } catch (Exception e) { return null; }
     }
 
@@ -693,12 +743,12 @@ class MetaFetcher {
     }
 
     /** Núcleo habitado más cercano (OpenStreetMap, Overpass) con nombre en letras latinas; null si no hay o no hay red. */
-    private static String nearestPlace(double lat, double lon) {
+    private static String nearestPlace(double lat, double lon, boolean[] ok) {
         int[] radii = {20000, 60000};
         for (int r : radii) {
             try {
                 String q = String.format(Locale.US,
-                        "[out:json][timeout:8];node(around:%d,%.5f,%.5f)[place~\"^(city|town|village|hamlet|suburb)$\"];out 150;", r, lat, lon);
+                        "[out:json][timeout:8];node(around:%d,%.5f,%.5f)[place~\"^(city|town|village)$\"];out 400;", r, lat, lon);
                 String url = "https://overpass-api.de/api/interpreter?data=" + URLEncoder.encode(q, "UTF-8");
                 java.net.HttpURLConnection con = AlbumFetcher.open(url, null, 9000);
                 InputStream in = con.getInputStream();
@@ -727,7 +777,7 @@ class MetaFetcher {
                     if (dd < bd) { bd = dd; best = nm; }
                 }
                 if (best != null) return best;
-            } catch (Exception ignored) { }
+            } catch (Exception e) { ok[0] = false; }
         }
         return null;
     }

@@ -37,14 +37,15 @@ final class EntryOps {
     static void computeNew(Context c, Entry e) {
         e.newKeys = new HashSet<String>();
         if (e.kind != 0 || !Extras.on(c, Extras.NEW_BADGE)) return;
-        Set<String> known = Prefs.meta(c).getStringSet("kn_" + e.url, null);
+        Set<String> known = Prefs.meta(c).getStringSet(Prefs.own(c, "kn") + "_" + e.url, null);
         if (known == null) { markKnown(c, e); return; }
-        for (Item it : e.src) if (!known.contains(it.key())) e.newKeys.add(it.key());
+        Set<String> hid = Prefs.hiddenAll(c);
+        for (Item it : e.src) if (!hid.contains(it.key()) && !known.contains(it.key())) e.newKeys.add(it.key());
     }
     static void markKnown(Context c, Entry e) {
         Set<String> ks = new HashSet<String>();
         for (Item it : e.src) ks.add(it.key());
-        Prefs.meta(c).edit().putStringSet("kn_" + e.url, ks).apply();
+        Prefs.meta(c).edit().putStringSet(Prefs.own(c, "kn") + "_" + e.url, ks).apply();
     }
     static Entry makeEntry(Prefs.Album al, AlbumFetcher.AlbumData d) {
         Entry e = new Entry();

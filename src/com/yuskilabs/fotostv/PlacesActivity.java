@@ -112,25 +112,20 @@ public class PlacesActivity extends Activity {
                 final HashMap<String, Integer> c;
                 final int pend;
                 final List<double[]> pts;
-                if (scope == null) {
-                    c = g.placeCounts();
-                    pend = g.count(" WHERE st=1 AND place IS NULL");
-                    pts = g.heat();
-                } else {
-                    srows = g.rowsOf(scope);
-                    c = new HashMap<String, Integer>();
-                    int pn = 0;
-                    HashMap<String, double[]> cells = new HashMap<String, double[]>();
-                    for (String[] r : srows) {
-                        if (r[3] != null) { Integer o = c.get(r[3]); c.put(r[3], o == null ? 1 : o + 1); } else pn++;
-                        double[] a = cells.get(r[4]);
-                        if (a == null) { a = new double[3]; cells.put(r[4], a); }
-                        a[0] += Double.parseDouble(r[1]); a[1] += Double.parseDouble(r[2]); a[2]++;
-                    }
-                    pend = pn;
-                    pts = new ArrayList<double[]>();
-                    for (double[] a : cells.values()) pts.add(new double[]{a[0] / a[2], a[1] / a[2], a[2]});
+                // solo las fotos de este álbum o, en «Lugares», las que ve el perfil en uso (el índice es común a todos)
+                srows = g.rowsOf(scope != null ? scope : Search.visibleKeys(PlacesActivity.this));
+                c = new HashMap<String, Integer>();
+                int pn = 0;
+                HashMap<String, double[]> cells = new HashMap<String, double[]>();
+                for (String[] r : srows) {
+                    if (r[3] != null) { Integer o = c.get(r[3]); c.put(r[3], o == null ? 1 : o + 1); } else pn++;
+                    double[] a = cells.get(r[4]);
+                    if (a == null) { a = new double[3]; cells.put(r[4], a); }
+                    a[0] += Double.parseDouble(r[1]); a[1] += Double.parseDouble(r[2]); a[2]++;
                 }
+                pend = pn;
+                pts = new ArrayList<double[]>();
+                for (double[] a : cells.values()) pts.add(new double[]{a[0] / a[2], a[1] / a[2], a[2]});
                 runOnUiThread(new Runnable() {
                     public void run() { counts = c; pending = pend; map.setPoints(pts); show(null); }
                 });
@@ -139,6 +134,7 @@ public class PlacesActivity extends Activity {
     }
 
     private boolean fromMap;
+    private String lastRegion;       // sitio en el que se entró, para volver a él en la lista
 
     /** Al volver del mosaico, el foco vuelve a donde estabas: mapa si vienes del mapa, lista si vienes de la lista. */
     @Override protected void onResume() {
@@ -152,7 +148,7 @@ public class PlacesActivity extends Activity {
     private static String num(int n) { return String.format(java.util.Locale.GERMAN, "%,d", n); }
 
     private void pick(String key) {
-        if (key.startsWith("R:")) show(key.substring(2));
+        if (key.startsWith("R:")) { lastRegion = key; show(key.substring(2)); }
         else if (key.startsWith("A:")) { fromMap = false; Nav.openMosaic(this, key.substring(2), key.substring(2), true, null, scope); }    // todo el sitio mayor
         else if (key.startsWith("T:")) { fromMap = false; Nav.openMosaic(this, key.substring(2), key.substring(2), false, null, scope); }
     }
@@ -165,13 +161,13 @@ public class PlacesActivity extends Activity {
         final boolean reg = !k.startsWith("T:");
         new Thread(new Runnable() {
             public void run() {
-                final double[] b = scope == null ? GeoIndex.get(PlacesActivity.this).bbox(want, reg) : scopedBox(want, reg);
+                final double[] b = scopedBox(want, reg);
                 if (b != null) runOnUiThread(new Runnable() { public void run() { map.fitBox(b); } });
             }
         }).start();
     }
 
-    /** Rectángulo {minLat, maxLat, minLon, maxLon} de un sitio dentro del álbum. */
+    /** Rectángulo {minLat, maxLat, minLon, maxLon} de un sitio, entre las fotos de la pantalla. */
     private double[] scopedBox(String want, boolean reg) {
         double[] b = null;
         List<String[]> l = srows;
@@ -240,7 +236,9 @@ public class PlacesActivity extends Activity {
         };
         list.setAdapter(ad);
         list.requestFocus();
-        if (!rows.isEmpty()) list.setSelection(0);
+        int at = 0;
+        if (reg == null && lastRegion != null) for (int i = 0; i < rows.size(); i++) if (rows.get(i)[1].equals(lastRegion)) at = i;
+        if (!rows.isEmpty()) list.setSelection(at);
     }
 
     private static final Comparator<Map.Entry<String, Integer>> BY_COUNT = new Comparator<Map.Entry<String, Integer>>() {
@@ -251,7 +249,8 @@ public class PlacesActivity extends Activity {
     };
 
     @Override public void onBackPressed() {
-        if (map != null && map.hasFocus()) { list.requestFocus(); return; }
+        // sin sitios en la lista no hay a dónde volver: Atrás sale
+        if (map != null && map.hasFocus() && !rows.isEmpty() && list.requestFocus()) return;
         if (region != null && !single) show(null); else super.onBackPressed();
     }
 }

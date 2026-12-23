@@ -8,11 +8,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TimeZone;
 
 /** Búsqueda en todas las fotos por lugar, nombre del álbum y fecha. Todo se llama fuera del hilo de pantalla. */
 final class Search {
     private Search() { }
+
+    /** Claves de las fotos que ve el perfil en uso (sin las ocultas). */
+    static Set<String> visibleKeys(Context c) {
+        Set<String> s = new HashSet<String>();
+        for (Item it : allVisible(c)) s.add(it.key());
+        return s;
+    }
 
     /** Todas las fotos de los álbumes, sin repetir y sin las ocultas, con el nombre de su álbum. */
     static List<Item> allVisible(Context c) {
@@ -46,6 +52,7 @@ final class Search {
 
     private static void refreshAuthors(Context c) {
         try {
+            Credit.rulesFor(c, Prefs.meta(c));       // si se han cambiado las reglas, lo ya calculado no vale
             HashMap<String, String> cr = new HashMap<String, String>();
             for (Map.Entry<String, ?> e : Prefs.meta(c).getAll().entrySet()) {
                 String k = e.getKey();
@@ -83,13 +90,19 @@ final class Search {
         return r;
     }
 
+    /** Lo escrito lleva una fecha, pero es también el nombre de un álbum (o parte de él, si no es solo un año). */
+    private static boolean nameHit(String text, String album) {
+        return text.length() > 0 && (album.equals(text) || text.length() > 4 && album.contains(text));
+    }
+
     static List<Item> filter(List<Item> all, Map<String, String> placeOf, String text) {
         FxLogic.Query q = FxLogic.parse(text);
         List<Item> out = new ArrayList<Item>();
         if (q.isEmpty()) return out;
-        TimeZone tz = TimeZone.getDefault();
+        String name = q.hasDate() ? FxLogic.norm(text).trim() : "";
         for (Item it : all) {
-            if (!FxLogic.dateMatches(q, it.ts, tz)) continue;
+            if (nameHit(name, n(it.album))) { out.add(it); continue; }     // el álbum se llama así («Verano 2023»): entra entero
+            if (!FxLogic.dateMatches(q, it.ts, it.zone())) continue;
             if (!q.words.isEmpty() && !FxLogic.wordsIn(q, n(placeOf.get(it.key())) + " " + n(it.album) + " " + n(authorOf(it.key())))) continue;
             out.add(it);
         }
@@ -101,13 +114,15 @@ final class Search {
         List<String[]> out = new ArrayList<String[]>();
         FxLogic.Query q = FxLogic.parse(text);
         if (q.isEmpty()) return out;
-        TimeZone tz = TimeZone.getDefault();
+        String name = q.hasDate() ? FxLogic.norm(text).trim() : "";
+        LinkedHashMap<String, Integer> byName = new LinkedHashMap<String, Integer>();
         LinkedHashMap<String, Integer> byPlace = new LinkedHashMap<String, Integer>();
         LinkedHashMap<String, Integer> byAlbum = new LinkedHashMap<String, Integer>();
         LinkedHashMap<String, Integer> byAuthor = new LinkedHashMap<String, Integer>();
         int total = 0;
         for (Item it : all) {
-            if (!FxLogic.dateMatches(q, it.ts, tz)) continue;
+            if (nameHit(name, n(it.album))) { total++; inc(byName, it.album); continue; }
+            if (!FxLogic.dateMatches(q, it.ts, it.zone())) continue;
             String p = placeOf.get(it.key());
             if (q.words.isEmpty()) { total++; continue; }
             String np = n(p), na = n(it.album), au = authorOf(it.key()), nau = n(au);
@@ -120,6 +135,9 @@ final class Search {
         if (total == 0) return out;
         out.add(new String[]{"Todas: «" + text.trim() + "»  ·  " + total + " fotos", text.trim(), String.valueOf(total)});
         String date = dateText(q);
+        for (Map.Entry<String, Integer> e : top(byName, 8))
+            out.add(new String[]{"Álbum «" + e.getKey() + "»  ·  " + e.getValue() + " fotos",
+                    "\u0002" + e.getKey() + "\u0002", String.valueOf(e.getValue())});
         for (Map.Entry<String, Integer> e : top(byPlace, 12))
             out.add(new String[]{e.getKey() + (date.length() > 0 ? " " + date : "") + "  ·  " + e.getValue() + " fotos",
                     "\u0001" + e.getKey() + "\u0001" + date, String.valueOf(e.getValue())});
@@ -144,10 +162,9 @@ final class Search {
             String[] p = s.substring(1).split(place ? "\u0001" : auth ? "\u0003" : "\u0002", -1);
             String name = p[0];
             FxLogic.Query q = FxLogic.parse(p.length > 1 ? p[1] : "");
-            TimeZone tz = TimeZone.getDefault();
             List<Item> out = new ArrayList<Item>();
             for (Item it : all) {
-                if (!FxLogic.dateMatches(q, it.ts, tz)) continue;
+                if (!FxLogic.dateMatches(q, it.ts, it.zone())) continue;
                 if (place ? name.equals(placeOf.get(it.key())) : auth ? name.equals(authorOf(it.key())) : name.equals(it.album)) out.add(it);
             }
             return out;

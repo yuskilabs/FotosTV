@@ -874,28 +874,48 @@ public class AjustesActivity extends SettingsBase {
         box.addView(pin);
         new android.app.AlertDialog.Builder(this, android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
             .setTitle("Copiar de otra tele")
-            .setMessage("En la otra tele abre FotosTV (pantalla principal): arriba salen su dirección y su PIN. Los álbumes y ajustes de esta tele se sustituirán por los de aquella.")
+            .setMessage("En la otra tele abre FotosTV (pantalla principal): arriba salen su dirección y su PIN. Los álbumes y ajustes de esta tele se sustituirán por los de aquella."
+                + (Prefs.profiles(this).size() > 1 ? " Si aquella usa perfiles, los de esta tele que no estén allí se borrarán." : ""))
             .setView(box)
             .setPositiveButton("Copiar", new android.content.DialogInterface.OnClickListener() {
                 public void onClick(android.content.DialogInterface d, int w) {
                     final String a = ip.getText().toString(), p = pin.getText().toString();
-                    Toast.makeText(AjustesActivity.this, "Pidiendo la copia a la otra tele…", Toast.LENGTH_LONG).show();
-                    new Thread(new Runnable() {
-                        public void run() {
-                            final String r = TvCopy.pull(getApplicationContext(), a, p);
-                            h.post(new Runnable() {
-                                public void run() {
-                                    if (isFinishing()) return;
-                                    boolean ok = r.startsWith("OK");
-                                    Toast.makeText(AjustesActivity.this, r.substring(Math.min(3, r.length())), Toast.LENGTH_LONG).show();
-                                    if (ok) { keepTopic = topicSel; recreate(); }
-                                }
-                            });
-                        }
-                    }).start();
+                    askCodesHere(0, new Runnable() { public void run() { copyFromTv(a, p); } });
                 }
             })
             .setNegativeButton("Cancelar", null).show();
+    }
+
+    /** Antes de sustituirlo todo: el código de «Familia» o, si no tiene, el de cada perfil protegido. */
+    private void askCodesHere(final int from, final Runnable ok) {
+        if (!Prefs.profilesOn(this)) { ok.run(); return; }
+        if (Prefs.hasCode(this, 0)) { PinPad.enter(this, 0, "Familia", ok); return; }
+        List<String[]> l = Prefs.profiles(this);
+        for (int i = from; i < l.size(); i++) {
+            int id = Integer.parseInt(l.get(i)[0]);
+            if (!Prefs.hasCode(this, id)) continue;
+            final int next = i + 1;
+            PinPad.enter(this, id, l.get(i)[1], new Runnable() { public void run() { askCodesHere(next, ok); } });
+            return;
+        }
+        ok.run();
+    }
+
+    private void copyFromTv(final String a, final String p) {
+        Toast.makeText(AjustesActivity.this, "Pidiendo la copia a la otra tele…", Toast.LENGTH_LONG).show();
+        new Thread(new Runnable() {
+            public void run() {
+                final String r = TvCopy.pull(getApplicationContext(), a, p);
+                h.post(new Runnable() {
+                    public void run() {
+                        if (isFinishing()) return;
+                        boolean ok = r.startsWith("OK");
+                        Toast.makeText(AjustesActivity.this, r.substring(Math.min(3, r.length())), Toast.LENGTH_LONG).show();
+                        if (ok) { keepTopic = topicSel; recreate(); }
+                    }
+                });
+            }
+        }).start();
     }
 
     /** Preajuste: ciclo personalizado → Tranquilo → Fiesta → Solo recuerdos; al elegir uno se cambian los ajustes del pase. */
@@ -1052,7 +1072,7 @@ public class AjustesActivity extends SettingsBase {
         new Thread(new Runnable() {
             public void run() {
                 HashMap<String, Integer> counts;
-                try { counts = GeoIndex.get(AjustesActivity.this).placeCounts(); } catch (Throwable e) { counts = new HashMap<String, Integer>(); }
+                try { counts = GeoIndex.get(AjustesActivity.this).placeCounts(Search.visibleKeys(AjustesActivity.this)); } catch (Throwable e) { counts = new HashMap<String, Integer>(); }
                 final HashMap<String, Integer> regions = new HashMap<String, Integer>();
                 final List<String[]> towns = new ArrayList<String[]>();
                 for (Map.Entry<String, Integer> e : counts.entrySet()) {
@@ -1474,7 +1494,7 @@ public class AjustesActivity extends SettingsBase {
                     });
                 }
             });
-            describe(rm, "Deja el perfil sin código. Si se ha olvidado, se puede quitar desde la web del móvil, con el PIN.");
+            describe(rm, "Deja el perfil sin código. Si se olvida, se puede quitar desde la web del móvil, con el PIN de la tele, aunque esté en uso otro perfil.");
             bs.add(rm);
         }
 
@@ -1675,9 +1695,15 @@ public class AjustesActivity extends SettingsBase {
             .setMessage("Se borran sus álbumes y todos sus ajustes. No se puede deshacer.")
             .setPositiveButton("Borrar", new DialogInterface.OnClickListener() {
                 public void onClick(DialogInterface d, int w) {
-                    boolean wasCur = Prefs.profile(AjustesActivity.this) == id;
-                    Prefs.deleteProfile(AjustesActivity.this, id);
-                    if (wasCur) recreate(); else refreshProfiles();
+                    final boolean wasCur = Prefs.profile(AjustesActivity.this) == id;
+                    Runnable go = new Runnable() {
+                        public void run() {
+                            Prefs.deleteProfile(AjustesActivity.this, id);
+                            if (wasCur) { keepTopic = topicSel; recreate(); } else refreshProfiles();
+                        }
+                    };
+                    // al borrar el que está en uso se pasa a «Familia»: si tiene código, hay que saberlo
+                    if (wasCur) PinPad.enter(AjustesActivity.this, 0, "Familia", go); else go.run();
                 }
             })
             .setNegativeButton("Cancelar", null)

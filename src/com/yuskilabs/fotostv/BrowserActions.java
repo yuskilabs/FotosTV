@@ -35,14 +35,18 @@ final class BrowserActions {
     }
 
     void startMove(Entry e) {
-        if (!"manual".equals(Prefs.albumSort(host))) {
-            Prefs.sp(host).edit().putString("albumSort", "manual").commit();
-            host.showToast("El orden de los álbumes pasa a manual.");
-        }
         host.moveEntry = e;
         host.moveBackup = new ArrayList<Entry>(host.real);
+        // los que comparte otro perfil van siempre detrás de los propios: solo se mueve entre los propios
+        List<Entry> l = new ArrayList<Entry>();
+        for (Entry x : host.real) if (x.owner.length() == 0) l.add(x);
+        for (Entry x : host.real) if (x.owner.length() > 0) l.add(x);
+        applyRealOrder(l);
         host.showToast("Mueve el álbum con las flechas. OK: fijar la posición. Atrás: cancelar.");
-        if (host.albumGrid != null) ((BaseAdapter) host.albumGrid.getAdapter()).notifyDataSetChanged();
+        if (host.albumGrid != null) {
+            ((BaseAdapter) host.albumGrid.getAdapter()).notifyDataSetChanged();
+            host.albumGrid.setSelection(Math.max(0, host.entries.indexOf(e)));
+        }
     }
 
     void applyRealOrder(List<Entry> order) {
@@ -55,7 +59,9 @@ final class BrowserActions {
     void moveBy(int delta) {
         int i = host.real.indexOf(host.moveEntry);
         if (i < 0) return;
-        int n = Math.max(0, Math.min(host.real.size() - 1, i + delta));
+        int own = 0;
+        for (Entry x : host.real) if (x.owner.length() == 0) own++;
+        int n = Math.max(0, Math.min(own - 1, i + delta));
         if (n == i) return;
         List<Entry> l = new ArrayList<Entry>(host.real);
         l.remove(i);
@@ -73,11 +79,18 @@ final class BrowserActions {
             for (Entry x : host.real) for (Prefs.Album al : old) if (al.url.equals(x.url)) { nw.add(al); break; }
             for (Prefs.Album al : old) if (!nw.contains(al)) nw.add(al);
             Prefs.saveAlbums(host, nw);
-            host.showToast("Posición fijada.");
+            boolean was = "manual".equals(Prefs.albumSort(host));
+            if (!was) Prefs.sp(host).edit().putString("albumSort", "manual").commit();
+            if (host.sortBtn != null) host.sortBtn.setText(host.albumSortLabel());
+            host.showToast(was ? "Posición fijada." : "Posición fijada. El orden de los álbumes pasa a manual.");
         } else if (host.moveBackup != null) applyRealOrder(host.moveBackup);
+        Entry moved = host.moveEntry;
         host.moveEntry = null;
         host.moveBackup = null;
-        if (host.albumGrid != null) ((BaseAdapter) host.albumGrid.getAdapter()).notifyDataSetChanged();
+        if (host.albumGrid != null) {
+            ((BaseAdapter) host.albumGrid.getAdapter()).notifyDataSetChanged();
+            if (moved != null) host.albumGrid.setSelection(Math.max(0, host.entries.indexOf(moved)));
+        }
     }
 
     /** Cambia el nombre del álbum solo dentro de FotosTV (no toca Google Fotos). */
@@ -102,8 +115,12 @@ final class BrowserActions {
                         AlbumFetcher.AlbumData cd = Prefs.albumCache(host, e.url);
                         t = cd != null && cd.title.length() > 0 ? cd.title : "Álbum";
                     }
+                    String old = e.title;
                     e.title = t;
                     for (Item it : e.src) it.album = t;
+                    Prefs.albumRenamed(host, e.url, old, t);      // los filtros y álbumes virtuales que lo usan lo siguen encontrando
+                    List<String[]> vl = Extras.virtualAlbums(host);
+                    if (vl.size() == host.virt.size()) for (int i = 0; i < vl.size(); i++) host.virt.get(i).query = vl.get(i)[1];
                     if (host.albumGrid != null) ((BaseAdapter) host.albumGrid.getAdapter()).notifyDataSetChanged();
                 }
             })
@@ -228,6 +245,7 @@ final class BrowserActions {
         if (pos < 0 || pos >= host.entries.size()) return false;
         final Entry e = host.entries.get(pos);
         if (host.selMode) { toggleSel(e); return true; }
+        host.albumPos = pos;            // al volver a pintar la lista, el foco se queda en este
         if (e.kind == 0) {
             final boolean off = host.offUrls.contains(e.url);
             final List<Entry> one = new ArrayList<Entry>();
@@ -326,16 +344,21 @@ final class BrowserActions {
         Session.musicUrl = es.size() == 1 && es.get(0).kind == 0 ? BrowseUtil.nullIfEmpty(Extras.albumMusic(host, es.get(0).url)) : null;
         host.selMode = false;
         host.sel.clear();
-        host.startActivity(new Intent(host, PlayerActivity.class));
+        host.startActivity(new Intent(host, PlayerActivity.class).putExtra("explorer", true));
     }
 
     /** Oculta (o vuelve a mostrar) los álbumes en el salvapantallas. */
     void hideEntries(List<Entry> es, boolean show) {
         List<Prefs.Album> l = Prefs.albums(host);
+        boolean wasAll = "all".equals(Prefs.albumMode(host));
+        if (!show && wasAll) {        // salían todos: se quita solo el elegido y los demás siguen saliendo
+            for (Prefs.Album al : l) al.show = true;
+            for (Prefs.Album al : Prefs.albumsAll(host)) if (al.owner >= 0 && !al.show) Prefs.setShareMark(host, al.url, true);
+        }
         for (Prefs.Album al : l) for (Entry x : es) if (al.url.equals(x.url)) al.show = show;
         Prefs.saveAlbums(host, l);
         for (Entry x : es) if (x.owner.length() > 0) Prefs.setShareMark(host, x.url, show);   // compartido: marca solo de este perfil
-        if (!show && "all".equals(Prefs.albumMode(host))) Prefs.sp(host).edit().putString("albumMode", "selected").apply();
+        if (!show && wasAll) Prefs.sp(host).edit().putString("albumMode", "selected").apply();
         host.refreshOff();
         host.showToast(show ? "Se mostrará en el salvapantallas." : "Oculto del salvapantallas (sigue en esta lista).");
         exitSel();
@@ -391,6 +414,7 @@ final class BrowserActions {
                     else {
                         Prefs.saveAlbumCache(host, e.url, d);
                         regps = MetaFetcher.forgetMissingGps(host, d.items);
+                        if (regps > 0) GeoService.start(host);
                         msg = "\u2714 «" + e.title + "» recargado: " + d.items.size() + " elementos"
                                 + (regps > 0 ? ". Se vuelve a buscar la ubicación de " + regps + "." : ".");
                     }
@@ -411,7 +435,7 @@ final class BrowserActions {
                                 if (it.akey.length() == 0) it.akey = fd.key;
                             }
                             e.src = fd.items;
-                            host.refreshAfterChange(host.photoGrid != null ? host.photoGrid.getFirstVisiblePosition() : 0);
+                            host.refreshAfterChange(host.photoPos());
                         }
                         host.showToast(fm);
                     }
@@ -518,9 +542,8 @@ final class BrowserActions {
         final Entry e = host.current;
         final List<Item> l = e.base();
         final java.util.TreeMap<Integer, Integer> days = new java.util.TreeMap<Integer, Integer>();
-        java.util.TimeZone tz = java.util.TimeZone.getDefault();
         for (Item it : l) {
-            int k = FxLogic.dayKey(it.ts, tz);
+            int k = FxLogic.dayKey(it.ts, it.zone());
             if (k < 0) continue;
             Integer n = days.get(k);
             days.put(k, n == null ? 1 : n + 1);
@@ -530,7 +553,7 @@ final class BrowserActions {
         if (start < 0 && host.photoGrid != null) {
             int p = host.photoGrid.getSelectedItemPosition();
             List<Item> sh = e.shown();
-            if (p >= 0 && p < sh.size()) start = FxLogic.dayKey(sh.get(p).ts, tz);
+            if (p >= 0 && p < sh.size()) start = FxLogic.dayKey(sh.get(p).ts, sh.get(p).zone());
         }
         new CalendarDialog(host, days, start, e.dayLo >= 0, new CalendarDialog.Listener() {
             public void onRange(int lo, int hi) { e.dayLo = lo; e.dayHi = hi; host.showPhotos(0); }

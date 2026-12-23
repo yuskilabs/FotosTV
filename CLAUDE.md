@@ -28,7 +28,7 @@ App Android TV / Fire TV / Shield que muestra álbumes compartidos de Google Fot
 - Java 8, **sin lambdas ni AndroidX**; minSdk 21, targetSdk 23.
 - Iconos: vectores `res/drawable/ic_*.xml` (los nuevos con viewport 24).
 - `build.sh` genera `appassets/novedades.txt` a partir de las 8 últimas secciones de `CHANGELOG.md`.
-- Pruebas: lógica pura en `FxLogic` probada en JVM con `tools/test/Tests.java` (`tools/test/run.sh`, 43 comprobaciones). Lo que dependa de Android no se prueba así.
+- Pruebas: lógica pura en `FxLogic` probada en JVM con `tools/test/Tests.java` (`tools/test/run.sh`, 125 comprobaciones). Lo que dependa de Android no se prueba así.
 
 ## Mapa del código (`src/com/yuskilabs/fotostv/`)
 

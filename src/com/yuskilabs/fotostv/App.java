@@ -49,6 +49,9 @@ public class App extends Application {
                         ed.putString("geoLocalidad3", "1").apply();
                         try { GeoIndex.get(App.this).getWritableDatabase().execSQL("UPDATE photos SET place=NULL"); } catch (Throwable ignored) { }
                     }
+                    if (!"1".equals(m.getString("geoSinNombre", ""))) {   // zonas dadas por «Sin nombre» por un corte de internet
+                        try { GeoIndex.get(App.this).retryNoName(); m.edit().putString("geoSinNombre", "1").apply(); } catch (Throwable ignored) { }
+                    }
                     GeoService.start(App.this);
                 } catch (Throwable ignored) { }
             }

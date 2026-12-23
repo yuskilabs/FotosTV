@@ -30,6 +30,12 @@ public abstract class SettingsBase extends Activity {
         return r;
     }
 
+    /** Usar la app rearma el inicio automático y el salvapantallas (si el pase se había cerrado solo). */
+    @Override public void onUserInteraction() {
+        super.onUserInteraction();
+        Session.clearClosed(this);
+    }
+
     protected TextView text(String s, int sp, int color) {
         TextView t = new TextView(this);
         t.setTypeface(Ui.REG);

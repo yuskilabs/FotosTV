@@ -51,11 +51,14 @@ public class PlayerActivity extends Activity {
         gh.removeCallbacks(timerEnd);
         if (Extras.num(this, Extras.TIMER) > 0) gh.postDelayed(timerEnd, Extras.num(this, Extras.TIMER) * 60000L);
         if (Music.enabled(this, false)) {
-            if ("folder".equals(Music.mode(this)) && android.os.Build.VERSION.SDK_INT >= 23 && checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if (!askedMusic && "folder".equals(Music.mode(this)) && android.os.Build.VERSION.SDK_INT >= 23 && checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                askedMusic = true;          // una sola vez: si se niega, el pase sigue sin música
                 requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE}, 7);
             } else Music.start(this);
         }
     }
+
+    private boolean askedMusic;
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         if (code == 7 && Music.enabled(this, false)) Music.start(this);

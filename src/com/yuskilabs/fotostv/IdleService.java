@@ -35,7 +35,6 @@ public class IdleService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         last = System.currentTimeMillis();
         showing = false;
-        if (System.currentTimeMillis() - Prefs.meta(this).getLong("autoClosedAt", 0) < 12 * 3600000L) Session.autoClosed = true;   // el proceso pudo reiniciarse tras cerrarse el pase
         diag = "servicio activo";
         connected = true;
         h.removeCallbacks(check);
@@ -74,9 +73,9 @@ public class IdleService extends AccessibilityService {
     private void tick() {
         int min = Prefs.idleMin(this);
         if (min <= 0) { diag = "desactivado"; return; }
-        if (Session.autoClosed) { diag = lastBlock = "el pase se cerró solo (temporizador o «Cerrar pase»): no vuelve hasta abrir la app"; last = System.currentTimeMillis(); return; }
+        if (Session.isClosed(this)) { diag = lastBlock = "el pase se cerró solo (temporizador o «Cerrar pase»): no vuelve hasta usar la app o pasadas 12 horas"; last = System.currentTimeMillis(); return; }
         if (showing) { diag = "el pase ya está abierto"; return; }
-        if (Session.playerOn) { diag = lastBlock = "hay un pase abierto (se reinicia la espera)"; last = System.currentTimeMillis(); return; }
+        if (Session.playerOn || Session.previewOn) { diag = lastBlock = "hay un pase abierto (se reinicia la espera)"; last = System.currentTimeMillis(); return; }
         long idle = System.currentTimeMillis() - last;
         diag = "sin tocar hace " + idle / 1000 + " s de " + min * 60 + " s (teclas " + keys + ", eventos " + events + ")";
         if (idle < min * 60000L) return;

@@ -35,6 +35,14 @@ public class Tests {
         return l;
     }
 
+    /** Filtro con esos álbumes marcados. */
+    static String fq82(String... albums) {
+        List<Set<String>> s = new ArrayList<Set<String>>();
+        for (int i = 0; i < FilterData.N; i++) s.add(new LinkedHashSet<String>());
+        s.get(5).addAll(Arrays.asList(albums));
+        return FilterData.encode(s);
+    }
+
     public static void main(String[] a) {
         // ---- modo noche
         check("noche 22-8 a las 23", FxLogic.inWindow("22-8", 23));
@@ -175,6 +183,68 @@ public class Tests {
         ips3.add(new String[]{"eth0", "192.168.1.41"});
         eq("ip: cable antes que wifi", FxLogic.bestIp(ips3), "192.168.1.41");
         eq("ip: sin conexiones", FxLogic.bestIp(new ArrayList<String[]>()), null);
+
+        // ---- 8.2: tramos de fechas
+        check("tramo entre meses: 30 jul", dm("28 de julio al 5 de agosto", at(2025, 7, 30)));
+        check("tramo entre meses: 4 ago", dm("del 28 de julio al 5 de agosto 2025", at(2025, 8, 4)));
+        check("tramo entre meses: 6 ago no", !dm("del 28 de julio al 5 de agosto 2025", at(2025, 8, 6)));
+        check("tramo entre meses: 10 jul no", !dm("del 28 de julio al 5 de agosto 2025", at(2025, 7, 10)));
+        check("tramo entre meses: otro año no", !dm("del 28 de julio al 5 de agosto 2025", at(2024, 8, 1)));
+        check("tramo entre años: enero", dm("diciembre 2025 a febrero 2026", at(2026, 1, 15)));
+        check("tramo entre años: diciembre anterior no", !dm("diciembre 2025 a febrero 2026", at(2026, 12, 15)));
+        check("tramo entre años: marzo no", !dm("diciembre 2025 a febrero 2026", at(2026, 3, 1)));
+        check("diciembre-febrero 2026: dic 2025", dm("diciembre-febrero 2026", at(2025, 12, 20)));
+        check("diciembre-febrero 2026: dic 2026 no", !dm("diciembre-febrero 2026", at(2026, 12, 20)));
+        check("entre años: 2024", dm("entre 2023 y 2025", at(2024, 5, 5)));
+        check("entre años: 2022 no", !dm("entre 2023 y 2025", at(2022, 5, 5)));
+        check("desde 2023: 2026", dm("desde 2023", at(2026, 5, 5)));
+        check("desde 2023: 2022 no", !dm("desde 2023", at(2022, 5, 5)));
+        check("hasta 2020: 2019", dm("hasta 2020", at(2019, 5, 5)));
+        check("hasta 2020: 2021 no", !dm("hasta 2020", at(2021, 5, 5)));
+        check("desde-hasta años: 2024", dm("desde 2023 hasta 2025", at(2024, 5, 5)));
+        check("desde-hasta años: 2026 no", !dm("desde 2023 hasta 2025", at(2026, 5, 5)));
+        check("entre dos días", dm("entre el 10 y el 20 de agosto", at(2025, 8, 15)) && !dm("entre el 10 y el 20 de agosto", at(2025, 8, 21)));
+        check("junio-agosto igual que antes", dm("junio-agosto 2026", at(2026, 7, 1)) && !dm("junio-agosto 2026", at(2025, 7, 1)));
+
+        // ---- 8.2: semana de recuerdos en Año Nuevo
+        List<Item> an = items(at(2025, 12, 30), at(2024, 12, 30), at(2025, 1, 2));
+        List<Item> anw = FxLogic.onThisWeek(an, at(2026, 1, 1), UTC);
+        check("año nuevo: hace dos días no es un recuerdo", !anw.contains(an.get(0)));
+        eq("año nuevo: las de otros años sí", anw.size(), 2);
+        eq("año nuevo: diciembre de 2024 fue hace un año", FxLogic.yearsAgo(at(2024, 12, 30), at(2026, 1, 1), UTC), 1);
+        eq("semana: cuatro días antes no", FxLogic.onThisWeek(items(at(2020, 11, 13)), at(2026, 11, 17), UTC).size(), 0);
+
+        // ---- 8.2: vídeos y cierre automático
+        eq("vídeo: lo que queda y margen", FxLogic.videoLeft(60000, 20000, 20000, 0), 55000L);
+        eq("vídeo: con máximo", FxLogic.videoLeft(300000, 10000, 10000, 30000), 20000L);
+        eq("vídeo: máximo ya pasado", FxLogic.videoLeft(300000, 40000, 40000, 30000), 0L);
+        eq("vídeo: más corto que el máximo", FxLogic.videoLeft(20000, 0, 0, 30000), 35000L);
+        check("cierre: a la hora sigue", FxLogic.stillClosed(1000, 1000 + 3600000L));
+        check("cierre: a las 13 horas no", !FxLogic.stillClosed(1000, 1000 + 13 * 3600000L));
+        check("cierre: no se cerró", !FxLogic.stillClosed(0, 5000));
+
+        // ---- 8.2: álbum que cambia de nombre dentro de un filtro
+        String rn = FilterData.renameAlbum(fq82("Lisboa", "Roma"), "Lisboa", "Lisboa 2024", false);
+        check("renombrar: el nuevo está", FilterData.has(rn, "Lisboa 2024") && FilterData.has(rn, "Roma"));
+        check("renombrar: el antiguo no", !FilterData.has(rn, "Lisboa"));
+        check("renombrar: si otro se sigue llamando así, los dos", FilterData.has(FilterData.renameAlbum(fq82("Lisboa"), "Lisboa", "X", true), "Lisboa"));
+        eq("renombrar: una búsqueda normal no cambia", FilterData.renameAlbum("Lisboa", "Lisboa", "X", false), "Lisboa");
+
+        // ---- 8.2: álbum con una fecha en el nombre
+        List<Item> av = items(at(2023, 7, 1), at(2024, 1, 1), at(2023, 7, 2));
+        av.get(0).album = "Verano 2023"; av.get(1).album = "Verano 2023"; av.get(2).album = "Otro";
+        eq("buscar «Verano 2023»: el álbum entero y las de esa fecha", Search.filter(av, new HashMap<String, String>(), "verano 2023").size(), 3);
+
+        // ---- 8.2: hora del lugar
+        Item tk = new Item("tokio", at(2024, 5, 1) + 6 * 3600000L);    // 18:00 UTC: en Tokio ya es día 2
+        tk.tz = 9 * 3600000L;
+        eq("huso de la foto", FxLogic.dayKey(tk.ts, tk.zone()) % 100, 2);
+
+        // ---- 8.2: orden de las reglas de autor
+        String rl = "archivo: PIC = Lara\ncámara: iphone = Lola";
+        check("autor: la regla de archivo va antes", FxLogic.fileRuleFirst("Apple iPhone 13", rl));
+        check("autor: con las de fábrica, la cámara va antes", !FxLogic.fileRuleFirst("Apple iPhone 13", null));
+        eq("autor: gana la primera", FxLogic.credit("Apple iPhone 13", "PIC_1.jpg", rl), "Lara");
 
         System.out.println(ok + " comprobaciones bien, " + bad + " mal.");
         if (bad > 0) System.exit(1);

@@ -72,14 +72,11 @@ class Nav {
             public void run() {
                 final List<Item> list = new ArrayList<Item>();
                 if (it.ts > 0) {
-                    java.util.Calendar a = java.util.Calendar.getInstance(), b = java.util.Calendar.getInstance();
-                    a.setTimeInMillis(it.ts);
+                    int day = FxLogic.dayKey(it.ts, it.zone());        // el día de allí, el mismo que se lee en la ficha
                     HashSet<String> keys = new HashSet<String>();
                     for (Item x : GeoIndex.allItems(ctx, null).values()) {
                         if (x.ts <= 0) continue;
-                        b.setTimeInMillis(x.ts);
-                        if (a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR)
-                                && a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)) keys.add(x.key());
+                        if (FxLogic.dayKey(x.ts, x.zone()) == day) keys.add(x.key());
                     }
                     list.addAll(GeoIndex.itemsOf(ctx, keys));
                 }
@@ -135,7 +132,7 @@ class Nav {
             if (al == null) { Toast.makeText(ctx, "No encuentro el álbum de esta foto.", Toast.LENGTH_LONG).show(); return; }
             Session.gotoUrl = al.url;
             Session.gotoKey = it.key();
-            if (!(ctx instanceof PlayerActivity)) {
+            if (!(ctx instanceof PlayerActivity) || !((Activity) ctx).getIntent().getBooleanExtra("explorer", false)) {   // debajo no está el explorador: se abre
                 Intent i = new Intent(ctx, BrowserActivity.class);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                 ctx.startActivity(i);
@@ -162,6 +159,8 @@ class Nav {
         Session.musicUrl = am.length() > 0 ? am : null;      // «Pase de este álbum» con su música propia
         Intent i = new Intent(ctx, PlayerActivity.class);
         if (!(ctx instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        // si este pase venía del explorador, el nuevo también lo tiene debajo
+        i.putExtra("explorer", ctx instanceof BrowserActivity || ctx instanceof PlayerActivity && ((Activity) ctx).getIntent().getBooleanExtra("explorer", false));
         ctx.startActivity(i);
         finish(ctx);
     }

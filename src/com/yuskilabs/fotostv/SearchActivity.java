@@ -312,7 +312,7 @@ public class SearchActivity extends SettingsBase {
         final String query = r[1];
         String label = r[0];
         int cut = label.lastIndexOf("  ·  ");
-        final String title = query.length() > 0 && query.charAt(0) > 2 ? query : (cut > 0 ? label.substring(0, cut) : label);
+        final String title = query.length() > 0 && query.charAt(0) > FilterData.PREFIX ? query : (cut > 0 ? label.substring(0, cut) : label);
         final List<Item> a = all;
         final HashMap<String, String> p = places;
         bg.submit(new Runnable() {

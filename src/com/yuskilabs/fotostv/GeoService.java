@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** Servicio en primer plano que va leyendo en segundo plano dónde se hizo cada foto y poniéndole nombre al lugar. */
@@ -69,7 +70,7 @@ public class GeoService extends Service {
     private void work() throws Exception {
         final Context c = this;
         final GeoIndex g = GeoIndex.get(c);
-        int idle = 0;
+        int idle = 0, stuck = 0, before = -1;
         HashMap<String, Integer> fails = new HashMap<String, Integer>();
         while (!stop()) {
             nudge = false;
@@ -83,24 +84,31 @@ public class GeoService extends Service {
             // por tandas de 400 fotos: primero las coordenadas (3 hilos) y luego el nombre de los sitios nuevos,
             // así «Lugares» se va llenando desde el principio
             HashSet<String> skip = new HashSet<String>();
+            HashMap<String, String> poor = new HashMap<String, String>();
+            boolean lost = false;
             for (int from = 0; from < todo.size() && !stop(); from += 400) {
-                readGps(c, g, todo.subList(from, Math.min(todo.size(), from + 400)));
-                nameCells(c, g, skip);
+                lost |= readGps(c, g, todo.subList(from, Math.min(todo.size(), from + 400)));
+                nameCells(c, g, skip, poor);
                 idle = 0;
             }
-            if (todo.isEmpty()) nameCells(c, g, skip);
+            if (todo.isEmpty()) nameCells(c, g, skip, poor);
             if (stop()) break;
-            // zonas que tras varios intentos siguen sin nombre (mar, descampado…): se agrupan como «Sin nombre»
-            // para que no queden pendientes eternamente. Solo si son pocas (si son muchas, lo normal es que no haya red).
-            for (String cell : skip) fails.put(cell, fails.containsKey(cell) ? fails.get(cell) + 1 : 1);
-            if (skip.size() <= 100) {
-                for (String cell : new ArrayList<String>(skip)) {
-                    if (fails.get(cell) >= 3) { g.setPlace(cell, "Sin nombre"); skip.remove(cell); fails.remove(cell); }
-                }
+            // zonas a las que el servidor de nombres contesta tres veces sin nada mejor (mar, descampado…): se quedan con lo
+            // que haya o como «Sin nombre», para que no estén pendientes eternamente. Sin red no cuentan.
+            for (Map.Entry<String, String> e : poor.entrySet()) {
+                String cell = e.getKey();
+                int n = fails.containsKey(cell) ? fails.get(cell) + 1 : 1;
+                fails.put(cell, n);
+                if (n >= 3) { g.setPlace(cell, e.getValue().length() > 0 ? e.getValue() : "Sin nombre"); skip.remove(cell); fails.remove(cell); }
             }
             // todo al día: se vuelve a mirar cada hora por si hay fotos nuevas; tras unas pasadas sin novedades, se acaba
             if (!todo.isEmpty() || !skip.isEmpty()) {
-                for (int w = skip.isEmpty() ? 1 : 120; w > 0 && !nudge && !stop(); w--) Thread.sleep(1000);
+                // si pasada tras pasada no se avanza nada (sin internet), se deja: vuelve a empezar al abrir la app
+                int left = todo.size() * 10000 + skip.size();
+                stuck = left == before ? stuck + 1 : 0;
+                before = left;
+                if (stuck >= 15) break;
+                for (int w = skip.isEmpty() && !lost ? 1 : 120; w > 0 && !nudge && !stop(); w--) Thread.sleep(1000);
                 continue;
             }
             if (++idle >= 2) break;
@@ -108,7 +116,12 @@ public class GeoService extends Service {
         }
     }
 
-    private void readGps(final Context c, final GeoIndex g, final List<Item> todo) throws InterruptedException {
+    private final HashMap<String, Integer> gpsFails = new HashMap<String, Integer>();
+
+    /** Lee las coordenadas de esas fotos. true si alguna no se ha podido mirar por la red (queda pendiente, no «sin ubicación»). */
+    private boolean readGps(final Context c, final GeoIndex g, final List<Item> todo) throws InterruptedException {
+        final java.util.Set<String> lost = java.util.Collections.synchronizedSet(new HashSet<String>());
+        final AtomicInteger read = new AtomicInteger();
         final AtomicInteger next = new AtomicInteger(), fails = new AtomicInteger();
         Thread[] ts = new Thread[3];
         for (int t = 0; t < ts.length; t++) {
@@ -123,12 +136,15 @@ public class GeoService extends Service {
                             if (r == null) r = MetaFetcher.quickGps(it, Extras.on(c, Extras.STATS) ? cam : null);
                             if (cam[0] != null) g.putCam(it.key(), cam[0]);   // de paso, la cámara (para las estadísticas)
                             if (r == null || Double.isNaN(r[0])) {
-                                double[] f = MetaFetcher.exif(c, it);     // lectura completa (vídeos, Live Photos…)
+                                boolean[] net = new boolean[1];
+                                double[] f = MetaFetcher.exif(c, it, net);     // lectura completa (vídeos, Live Photos…)
+                                if (net[0]) { lost.add(it.key()); throw new java.io.IOException("sin red"); }
                                 r = Double.isNaN(f[0]) ? new double[]{Double.NaN, Double.NaN} : new double[]{f[0], f[1]};
                             }
                             g.put(it.key(), r[0], r[1], !Double.isNaN(r[0]));
                             if (!Double.isNaN(r[0]) && MetaFetcher.cachedGps(c, it) == null) MetaFetcher.storeGps(c, it, r[0], r[1], 0);
                             fails.set(0);
+                            read.incrementAndGet();
                         } catch (Throwable e) {
                             if (fails.incrementAndGet() > 5) {      // sin red: espera un poco
                                 try { Thread.sleep(60000); } catch (InterruptedException ignored) { }
@@ -141,17 +157,34 @@ public class GeoService extends Service {
             ts[t].start();
         }
         for (Thread t : ts) t.join();
+        // una foto que falla una y otra vez mientras las demás se leen bien no es cosa de la red: se deja para dentro de una semana
+        if (read.get() > 0) for (String k : new ArrayList<String>(lost)) {
+            int n = gpsFails.containsKey(k) ? gpsFails.get(k) + 1 : 1;
+            gpsFails.put(k, n);
+            if (n >= 4) { g.put(k, 0, 0, false); lost.remove(k); gpsFails.remove(k); }
+        }
+        return !lost.isEmpty();
     }
 
-    /** Pone nombre a las casillas de 0,01° que aún no lo tienen; las que fallan se anotan en skip. */
-    private void nameCells(Context c, GeoIndex g, HashSet<String> skip) throws InterruptedException {
+    /**
+     * Pone nombre a las casillas de 0,01° que aún no lo tienen; las que fallan se anotan en skip y, si el servidor ha contestado
+     * pero sin un nombre completo, en poor (con lo que haya). Tras varios fallos de red seguidos lo deja para la próxima vuelta.
+     */
+    private void nameCells(Context c, GeoIndex g, HashSet<String> skip, HashMap<String, String> poor) throws InterruptedException {
         String[] cell;
-        while (!stop() && (cell = g.nextCell(skip)) != null) {
+        int down = 0;
+        while (!stop() && down < 5 && (cell = g.nextCell(skip)) != null) {
             double lat = Double.parseDouble(cell[1]), lon = Double.parseDouble(cell[2]);
+            boolean[] info = new boolean[2];
             boolean cached = MetaFetcher.placeCached(c, lat, lon) != null;
-            String p = MetaFetcher.place(c, lat, lon);
-            if (p != null && p.length() > 0) g.setPlace(cell[0], p); else skip.add(cell[0]);
-            if (!cached) Thread.sleep(1100);        // educación con el servidor de nombres
+            String p = MetaFetcher.place(c, lat, lon, info);
+            if (p != null && p.length() > 0 && info[1]) g.setPlace(cell[0], p);
+            else {
+                skip.add(cell[0]);
+                if (info[0]) poor.put(cell[0], p == null ? "" : p);
+            }
+            down = info[0] ? 0 : down + 1;
+            if (!cached || !info[1]) Thread.sleep(1100);        // educación con el servidor de nombres
         }
     }
 

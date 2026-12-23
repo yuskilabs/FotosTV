@@ -136,8 +136,15 @@ class WebConfigServer extends Thread {
                 if (given) {
                     o.write(("HTTP/1.1 302 Found\r\nLocation: /\r\nSet-Cookie: fp=" + pin
                             + "; Path=/; Max-Age=2592000\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").getBytes("UTF-8"));
+                } else if (isApi(path)) {
+                    // petición de una página abierta con el PIN antiguo: se contesta con un error claro, no con la página del PIN
+                    byte[] eb = "ER\nEl PIN de la tele ha cambiado. Vuelve a cargar esta página y escribe el nuevo.\n".getBytes("UTF-8");
+                    o.write(("HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " + eb.length
+                            + "\r\nConnection: close\r\n\r\n").getBytes("UTF-8"));
+                    o.write(eb);
                 } else {
-                    byte[] pb = page("<h2>Escribe el PIN</h2><p class='muted'>Es el número de 4 cifras que sale en la tele, en la pantalla principal de FotosTV.</p>"
+                    byte[] pb = page((path.startsWith("/save") ? "<p class='muted'>\u2716 No se ha guardado: el PIN de la tele ha cambiado.</p>" : "")
+                            + "<h2>Escribe el PIN</h2><p class='muted'>Es el número de 4 cifras que sale en la tele, en la pantalla principal de FotosTV.</p>"
                             + "<form method='get' action='/'><input name='pin' inputmode='numeric' maxlength='4' autocomplete='off' placeholder='PIN'>"
                             + "<button>Entrar</button></form>").getBytes("UTF-8");
                     o.write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + pb.length
@@ -220,9 +227,10 @@ class WebConfigServer extends Thread {
             byte[] buf = new byte[len];
             int off = 0;
             while (off < len) { int n = in.read(buf, off, len - off); if (n < 0) break; off += n; }
-            save(parseForm(new String(buf, 0, off, "UTF-8")));
-            if (listener != null) listener.onSaved();
-            body = page("<p class='ok'>\u2714 Guardado. En la tele se comprueban los álbumes.</p>"
+            boolean saved = save(parseForm(new String(buf, 0, off, "UTF-8")));
+            if (saved && listener != null) listener.onSaved();
+            body = page((saved ? "<p class='ok'>\u2714 Guardado. En la tele se comprueban los álbumes.</p>"
+                    : "<p class='ok'>\u2716 No se ha guardado: en la tele se ha cambiado de perfil desde que abriste la página.</p>")
                     + "<p><a href='/'>Volver a los ajustes</a></p>");
         } else {
             body = form();
@@ -233,6 +241,12 @@ class WebConfigServer extends Thread {
                 + out.length + "\r\nConnection: close\r\n\r\n").getBytes("UTF-8"));
         o.write(out);
         o.flush();
+    }
+
+    /** Direcciones que usa la página por dentro (no se abren directamente en el navegador). */
+    private static boolean isApi(String path) {
+        for (String p : new String[]{"/export", "/import", "/profile", "/progress", "/add"}) if (path.startsWith(p)) return true;
+        return false;
     }
 
     private static Map<String, String> parseForm(String s) throws IOException {
@@ -253,21 +267,16 @@ class WebConfigServer extends Thread {
         return "<option value='" + value + "'" + (value.equals(current) ? " selected" : "") + ">" + label + "</option>";
     }
 
-    private void save(Map<String, String> f) {
-        List<Prefs.Album> list = new ArrayList<Prefs.Album>();
-        int n = 0;
-        try { n = Integer.parseInt(f.get("n")); } catch (Exception ignored) { }
-        for (int i = 0; i < n; i++) {
-            String url = val(f, "url" + i);
-            if (url.length() == 0 || f.containsKey("del" + i)) continue;
-            list.add(new Prefs.Album(url, val(f, "name" + i), f.containsKey("show" + i)));
-        }
-        String nu = val(f, "urlnew");
-        if (nu.length() > 0) list.add(new Prefs.Album(nu, val(f, "namenew"), true));
-        Prefs.saveAlbums(ctx, list);
+    /**
+     * Guarda lo que se ha cambiado en la página. Si mientras estaba abierta se ha tocado algo en la tele (álbumes nuevos,
+     * quitados, con otro nombre o en otro orden), se respeta. false: la página es de otro perfil y no se guarda nada.
+     */
+    private synchronized boolean save(Map<String, String> f) {
+        if (f.containsKey("pf") && intOf(f.get("pf"), 0) != Prefs.profile(ctx)) return false;
+        if (f.containsKey("n")) saveAlbumList(f);
         android.content.SharedPreferences.Editor e = Prefs.sp(ctx).edit();
-        if (f.containsKey("albumMode")) e.putString("albumMode", f.get("albumMode"));
-        if (f.containsKey("albumSort")) e.putString("albumSort", f.get("albumSort"));
+        for (String k : new String[]{"albumMode", "albumSort"})     // solo si se ha cambiado en la página
+            if (f.containsKey(k) && !f.get(k).equals(f.get(k + "0"))) e.putString(k, f.get(k));
         if (f.containsKey("creditRules")) {
             String cr = f.get("creditRules").replace("\r", "").trim();
             if (cr.length() == 0 || cr.equals(FxLogic.DEFAULT_CREDIT_RULES.trim())) e.remove(Extras.CREDIT_RULES);
@@ -279,6 +288,49 @@ class WebConfigServer extends Thread {
             if (mr.length() > 0 || customRadio(ctx).length() > 0) e.putString("musicRadio", mr);
         }
         e.apply();
+        return true;
+    }
+
+    private void saveAlbumList(Map<String, String> f) {
+        final List<String> order = new ArrayList<String>();                       // orden actual en la tele
+        Map<String, Prefs.Album> cur = new HashMap<String, Prefs.Album>();
+        for (Prefs.Album a : Prefs.albums(ctx)) { order.add(a.url); cur.put(a.url, a); }
+        List<Prefs.Album> list = new ArrayList<Prefs.Album>();
+        java.util.Set<String> known = new java.util.HashSet<String>(), have = new java.util.HashSet<String>();
+        int n = intOf(f.get("n"), 0), last = -1;
+        boolean moved = false;
+        for (int i = 0; i < n; i++) {
+            String url = val(f, "url" + i), name = val(f, "name" + i), old = val(f, "old" + i);
+            boolean show = f.containsKey("show" + i);
+            int pos = intOf(f.get("pos" + i), i);
+            if (pos < last) moved = true;
+            last = pos;
+            if (old.length() == 0) old = url;
+            known.add(old);
+            if (url.length() == 0 || f.containsKey("del" + i)) continue;
+            Prefs.Album now = cur.get(old);
+            if (now == null) continue;                                            // se ha quitado en la tele
+            if (f.containsKey("was" + i) && val(f, "was" + i).equals((show ? "1" : "0") + name)) { name = now.name; show = now.show; }
+            if (have.add(url)) list.add(new Prefs.Album(url, name, show));
+        }
+        if (!moved) java.util.Collections.sort(list, new java.util.Comparator<Prefs.Album>() {
+            public int compare(Prefs.Album a, Prefs.Album b) { return at(a.url) - at(b.url); }
+            private int at(String u) { int i = order.indexOf(u); return i < 0 ? order.size() : i; }
+        });
+        for (String u : order) if (!known.contains(u) && have.add(u)) list.add(cur.get(u));      // añadidos después de abrir la página
+        String nu = val(f, "urlnew");
+        if (nu.length() > 0 && have.add(nu)) list.add(new Prefs.Album(nu, val(f, "namenew"), true));
+        Prefs.saveAlbums(ctx, list);
+        for (Prefs.Album a : list) {
+            Prefs.Album o = cur.get(a.url);
+            if (o != null && !o.name.equals(a.name)) Prefs.albumRenamed(ctx, a.url, titleOf(o), titleOf(a));
+        }
+    }
+
+    private String titleOf(Prefs.Album a) {
+        if (a.name.length() > 0) return a.name;
+        String[] info = Prefs.albumInfo(ctx, a.url);
+        return info == null ? "" : info[0];
     }
 
     /** Icono de la lista (/img/pi/N.png) o el del perfil en uso (/img/pp.png), como PNG blanco sobre transparente o su foto. */
@@ -313,7 +365,16 @@ class WebConfigServer extends Thread {
     /** Nombre e icono (de la lista o una foto) del perfil en uso, desde la web del móvil. */
     private String saveProfile(Map<String, String> f) {
         try {
+            if (f.containsKey("forget")) {       // código olvidado de otro perfil: se quita con el PIN de la tele
+                int fid = intOf(f.get("forget"), -1);
+                if (fid < 0 || !Prefs.hasCode(ctx, fid)) return "ER\nEse perfil ya no tiene código.";
+                Prefs.setCode(ctx, fid, null);
+                if (listener != null) listener.onProfile();
+                return "OK\n\u2714 Código quitado.";
+            }
             int id = Prefs.profile(ctx);
+            if (f.containsKey("pf") && intOf(f.get("pf"), id) != id)
+                return "ER\nEn la tele se ha cambiado de perfil. Vuelve a cargar esta página.";
             String name = val(f, "name");
             if (id != 0 && name.length() > 0) Prefs.renameProfile(ctx, id, name.length() > 20 ? name.substring(0, 20) : name);
             String img = val(f, "img");
@@ -351,8 +412,8 @@ class WebConfigServer extends Thread {
     private String exportJson() {
         try {
             org.json.JSONObject o;
-            if (Prefs.profilesOn(ctx)) {
-                // con perfiles: lo de arriba es «Familia», y los demás perfiles (con su nombre e icono) van en «profiles»
+            if (Prefs.profilesOn(ctx) || Prefs.profiles(ctx).size() > 1) {
+                // con perfiles (aunque estén desactivados, para no perderlos): lo de arriba es «Familia», y los demás perfiles (con su nombre e icono) van en «profiles»
                 Prefs.forceProfile(0);
                 try { o = coreJson(); } finally { Prefs.forceProfile(null); }
                 org.json.JSONObject pr = Prefs.exportProfiles(ctx);
@@ -388,11 +449,13 @@ class WebConfigServer extends Thread {
          .put("albumMode", Prefs.albumMode(ctx)).put("resume", Prefs.resume(ctx))
          .put("video", Prefs.video(ctx)).put("sound", Prefs.sound(ctx)).put("clock", Prefs.clock(ctx))
          .put("showAlbum", Prefs.showAlbum(ctx)).put("showDate", Prefs.showDate(ctx))
-         .put("showPlace", Prefs.showPlace(ctx)).put("thumbMB", Prefs.thumbMB(ctx))
-         .put("videoMB", Prefs.videoMB(ctx))
+         .put("showPlace", Prefs.showPlace(ctx))
          .put("musicMode", Prefs.musicMode(ctx)).put("musicRadio", Prefs.musicRadio(ctx))
          .put("musicFolder", Prefs.musicFolder(ctx)).put("musicVol", Prefs.musicVol(ctx))
          .put("musicDream", Prefs.musicDream(ctx));
+        // el límite de espacio depende de cada aparato: solo viaja si se ha elegido a mano
+        if (Prefs.sp(ctx).contains("thumbMB")) s.put("thumbMB", Prefs.thumbMB(ctx));
+        if (Prefs.sp(ctx).contains("videoMB")) s.put("videoMB", Prefs.videoMB(ctx));
         o.put("settings", s);
         org.json.JSONArray hid = new org.json.JSONArray();
         for (String k : Prefs.hidden(ctx)) hid.put(k);
@@ -429,6 +492,7 @@ class WebConfigServer extends Thread {
             else if (v instanceof Integer) t.put("t", "i").put("v", v);
             else if (v instanceof Long) t.put("t", "l").put("v", v);
             else if (v instanceof String) t.put("t", "s").put("v", v);
+            else if (v instanceof java.util.Set) t.put("t", "a").put("v", new org.json.JSONArray((java.util.Set<?>) v));   // álbumes elegidos para Projectivy
             else continue;
             x.put(k, t);
         }
@@ -469,6 +533,12 @@ class WebConfigServer extends Thread {
             else if ("i".equals(ty)) e.putInt(k, t.optInt("v"));
             else if ("l".equals(ty)) e.putLong(k, t.optLong("v"));
             else if ("s".equals(ty)) e.putString(k, t.optString("v"));
+            else if ("a".equals(ty)) {
+                org.json.JSONArray a = t.optJSONArray("v");
+                java.util.Set<String> set = new java.util.HashSet<String>();
+                if (a != null) for (int i = 0; i < a.length(); i++) set.add(a.optString(i));
+                e.putStringSet(k, set);
+            }
         }
         e.apply();
     }
@@ -479,9 +549,12 @@ class WebConfigServer extends Thread {
             if (!o.has("fotostv")) return "ER\nEse texto no parece una copia de FotosTV.";
             int n;
             org.json.JSONObject pr = o.optJSONObject("profiles");
-            if (pr != null && pr.optBoolean("on")) {
+            if (pr != null && (pr.optBoolean("on") || pr.has("data"))) {
                 // la copia trae perfiles: lo de arriba es «Familia» y cada perfil lleva lo suyo
+                int was = Prefs.profile(ctx);
+                String code = Prefs.codeMark(ctx, was);
                 Prefs.importProfiles(ctx, pr);
+                Prefs.leaveIfLocked(ctx, was, code);
                 Prefs.forceProfile(0);
                 try { n = importCore(o); } finally { Prefs.forceProfile(null); }
                 org.json.JSONObject data = pr.optJSONObject("data");
@@ -501,6 +574,7 @@ class WebConfigServer extends Thread {
             int cams = GeoIndex.get(ctx).importCams(o.optJSONObject("cams"));
             if (geo > 0) GeoService.start(ctx);
             if (listener != null) { listener.onSaved(); listener.onProfile(); }
+            else SettingsActivity.recheck = true;       // copia de otra tele: se comprueban al volver a la pantalla principal
             return "OK\n\u2714 Importado: " + n + " álbumes" + (geo > 0 ? " y la ubicación de " + geo + " fotos" : "") + (cams > 0 ? (geo > 0 ? ", " : " y ") + "la cámara de " + cams + " fotos" : "") + ". La tele los está comprobando.";
         } catch (Exception e) {
             return "ER\nNo se pudo leer ese texto: " + esc(String.valueOf(e.getMessage()));
@@ -587,10 +661,11 @@ class WebConfigServer extends Thread {
     }
 
     // ---- importación en lote (en segundo plano, con progreso)
-    private final StringBuilder batchLog = new StringBuilder();
-    private volatile boolean batchRunning;
+    // común a todas las instancias: la web se cierra y se abre con la pantalla, y la importación sigue
+    private static final StringBuilder batchLog = new StringBuilder();
+    private static volatile boolean batchRunning;
 
-    private synchronized void logLine(String l) { batchLog.append(l).append("<br>"); }
+    private static void logLine(String l) { synchronized (batchLog) { batchLog.append(l).append("<br>"); } }
 
     private String addMany(Map<String, String> f) {
         if (batchRunning) return "ER\nYa hay una importación en marcha.\n";
@@ -602,11 +677,13 @@ class WebConfigServer extends Thread {
         }
         if (urls.isEmpty()) return "ER\nNo veo ningún enlace. Pega uno por línea.\n";
         if (urls.size() > 100) return "ER\nMáximo 100 enlaces cada vez (has pegado " + urls.size() + ").\n";
-        synchronized (this) { batchLog.setLength(0); }
+        synchronized (batchLog) { batchLog.setLength(0); }
         batchRunning = true;
+        final int prof = Prefs.profile(ctx);         // aunque se cambie de perfil a mitad, todos van al mismo
         new Thread(new Runnable() {
             public void run() {
                 int added = 0, dup = 0, bad = 0, i = 0;
+                Prefs.forceProfile(prof);
                 try {
                     for (String url : urls) {
                         i++;
@@ -640,14 +717,17 @@ class WebConfigServer extends Thread {
         return "OK\nImportando " + urls.size() + " enlaces…\n";
     }
 
-    private synchronized String progress() {
-        return (batchRunning ? "RUN" : "END") + "\n" + batchLog.toString().replace("\n", " ") + "\n" + albumsHtml();
+    private String progress() {
+        String log;
+        synchronized (batchLog) { log = batchLog.toString(); }
+        return (batchRunning ? "RUN" : "END") + "\n" + log.replace("\n", " ") + "\n" + albumsHtml();
     }
 
     private String albumsHtml() {
         List<Prefs.Album> albums = Prefs.albums(ctx);
         StringBuilder sb = new StringBuilder();
-        sb.append("<input type='hidden' name='n' value='").append(albums.size()).append("'>");
+        sb.append("<input type='hidden' name='n' value='").append(albums.size()).append("'>")
+          .append("<input type='hidden' name='pf' value='").append(Prefs.profile(ctx)).append("'>");
         if (albums.isEmpty()) sb.append("<p class='muted'>Todavía no hay álbumes.</p>");
         for (int i = 0; i < albums.size(); i++) {
             Prefs.Album al = albums.get(i);
@@ -658,6 +738,9 @@ class WebConfigServer extends Thread {
               .append("<input name='name").append(i).append("' placeholder='").append(esc(title))
               .append("' value='").append(esc(al.name)).append("'>")
               .append("<input name='url").append(i).append("' type='url' value='").append(esc(al.url)).append("'>")
+              .append("<input name='old").append(i).append("' type='hidden' value='").append(esc(al.url)).append("'>")
+              .append("<input name='was").append(i).append("' type='hidden' value='").append(al.show ? "1" : "0").append(esc(al.name.trim())).append("'>")
+              .append("<input name='pos").append(i).append("' type='hidden' value='").append(i).append("'>")
               .append("<div class='row'>")
               .append(chk("show" + i, "Mostrar", al.show))
               .append("<span class='muted'>").append(count > 0 ? count + " elementos" : "sin cargar")
@@ -691,9 +774,17 @@ class WebConfigServer extends Thread {
               .append(Prefs.hasCode(ctx, pid) ? " Ahora tiene código." : " Ahora no tiene código.").append("</p>")
               .append("<input id='pc' type='tel' inputmode='numeric' maxlength='4' placeholder='Código de 4 cifras' autocomplete='off'>");
             if (Prefs.hasCode(ctx, pid)) sb.append("<button type='button' class='sec' onclick=\"saveProfile('none')\">Quitar el código</button>");
-            sb.append("<button type='button' class='sec' onclick='saveProfile()'>Guardar perfil</button><p id='pm' class='muted'></p></div>");
+            sb.append("<button type='button' class='sec' onclick='saveProfile()'>Guardar perfil</button>");
+            for (String[] p : Prefs.profiles(ctx)) {
+                int oid = Integer.parseInt(p[0]);
+                if (oid != pid && Prefs.hasCode(ctx, oid))
+                    sb.append("<button type='button' class='sec' onclick='forgetCode(").append(oid).append(")'>¿Olvidado? Quitar el código de «").append(esc(p[1])).append("»</button>");
+            }
+            sb.append("<input type='hidden' id='pfid' value='").append(pid).append("'><p id='pm' class='muted'></p></div>");
         }
-        sb.append("<form method='post' action='/save'>");
+        sb.append("<form method='post' action='/save'>")
+          .append("<input type='hidden' name='albumMode0' value='").append(esc(mode)).append("'>")
+          .append("<input type='hidden' name='albumSort0' value='").append(esc(Prefs.albumSort(ctx))).append("'>");
         sb.append("<h2>Copia de seguridad</h2><p class='muted'>Para pasar álbumes (con su orden, nombres y portadas), ajustes (también los de las funciones extra), perfiles, favoritas y ubicaciones ya revisadas a otro dispositivo: pulsa «Exportar» (se copia solo al portapapeles), y en el otro pégalo aquí y pulsa «Importar» (sustituye lo que haya). También puedes «Exportar a archivo» e «Importar archivo».</p>")
           .append("<textarea id='bk' rows='5' placeholder='Aquí aparece la copia, o pega la que quieras importar'></textarea>")
           .append("<div class='row2'><button type='button' class='sec' onclick='expBk()'>📤 Exportar</button>")
@@ -769,6 +860,7 @@ class WebConfigServer extends Thread {
         + "var x=new XMLHttpRequest();x.open('POST','/add');"
         + "x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');"
         + "x.onload=function(){var t=x.responseText,i=t.indexOf('\\n'),j=t.indexOf('\\n',i+1);"
+        + "if(x.status!=200){m.textContent=t.substring(i+1);b.disabled=false;return;}"
         + "var ok=t.substring(0,i)=='OK';m.innerHTML=t.substring(i+1,j);"
         + "document.getElementById('albums').innerHTML=t.substring(j+1);"
         + "if(ok){u.value='';n.value='';u.focus();}b.disabled=false;};"
@@ -784,14 +876,24 @@ class WebConfigServer extends Thread {
         + "x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');"
         + "x.onload=function(){var t=x.responseText,i=t.indexOf('\\n');m.textContent=t.substring(i+1);};"
         + "x.onerror=function(){m.textContent='No hay conexión con la tele.';};"
-        + "x.send('name='+encodeURIComponent(document.getElementById('pn').value)+'&icon='+pIcon+'&img='+encodeURIComponent(pImg)+'&code='+encodeURIComponent(cd));}"
+        + "x.send('pf='+document.getElementById('pfid').value+'&name='+encodeURIComponent(document.getElementById('pn').value)+'&icon='+pIcon+'&img='+encodeURIComponent(pImg)+'&code='+encodeURIComponent(cd));}"
+        + "function forgetCode(id){if(!confirm('¿Quitar el código de ese perfil? Cualquiera podrá entrar en él desde la tele.'))return;"
+        + "var m=document.getElementById('pm'),x=new XMLHttpRequest();x.open('POST','/profile');"
+        + "x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');"
+        + "x.onload=function(){var t=x.responseText,i=t.indexOf('\\n');m.textContent=t.substring(i+1);"
+        + "if(t.substring(0,i)=='OK')setTimeout(function(){location.reload();},1200);};"
+        + "x.onerror=function(){m.textContent='No hay conexión con la tele.';};x.send('forget='+id);}"
+        + "function badBk(x){var t=x.responseText;if(x.status==200&&t.charAt(0)=='{')return false;"
+        + "document.getElementById('bkm').textContent='\u2716 '+(x.status==403?t.substring(t.indexOf('\\n')+1):'La tele no ha podido preparar la copia. Prueba otra vez.');return true;}"
         + "function expBk(){var x=new XMLHttpRequest();x.open('GET','/export');"
-        + "x.onload=function(){var a=document.getElementById('bk'),m=document.getElementById('bkm');a.value=x.responseText;a.focus();a.select();"
+        + "x.onerror=function(){document.getElementById('bkm').textContent='No hay conexión con la tele.';};"
+        + "x.onload=function(){if(badBk(x))return;var a=document.getElementById('bk'),m=document.getElementById('bkm');a.value=x.responseText;a.focus();a.select();"
         + "var done=function(ok){m.textContent=ok?'\u2714 Copiado al portapapeles ('+Math.round(x.responseText.length/1024)+' KB). Pégalo en el otro dispositivo con «Importar».':'No he podido copiar solo: el texto está seleccionado, copia con Ctrl+C.';};"
         + "if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(x.responseText).then(function(){done(true);},function(){done(false);});}"
         + "else{var ok=false;try{ok=document.execCommand('copy');}catch(e){}done(ok);}};x.send();}"
         + "function expFile(){var x=new XMLHttpRequest();x.open('GET','/export');"
-        + "x.onload=function(){var m=document.getElementById('bkm');var d=new Date(),p=function(n){return (n<10?'0':'')+n;};"
+        + "x.onerror=function(){document.getElementById('bkm').textContent='No hay conexión con la tele.';};"
+        + "x.onload=function(){if(badBk(x))return;var m=document.getElementById('bkm');var d=new Date(),p=function(n){return (n<10?'0':'')+n;};"
         + "var name='FotosTV_copia_'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'.json';"
         + "var bl=new Blob([x.responseText],{type:'application/json'}),l=document.createElement('a');l.href=URL.createObjectURL(bl);l.download=name;"
         + "document.body.appendChild(l);l.click();document.body.removeChild(l);m.textContent='\u2714 Archivo '+name+' descargado.';};x.send();}"
@@ -799,7 +901,8 @@ class WebConfigServer extends Thread {
         + "r.onload=function(){document.getElementById('bk').value=r.result;f.value='';impBk();};r.readAsText(f.files[0]);}"
         + "function impBk(){var a=document.getElementById('bk'),m=document.getElementById('bkm');"
         + "if(!a.value.trim()){m.textContent='Pega primero el texto de la copia.';return;}"
-        + "if(!confirm('Se sustituirán los álbumes y ajustes actuales. ¿Importar?'))return;"
+        + "var ex='';try{var o=JSON.parse(a.value);if(o.profiles)ex=' También los perfiles: los que no estén en la copia se borrarán con sus álbumes y ajustes.';}catch(e){}"
+        + "if(!confirm('Se sustituirán los álbumes y ajustes actuales.'+ex+' ¿Importar?'))return;"
         + "var x=new XMLHttpRequest();x.open('POST','/import');"
         + "x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');"
         + "x.onload=function(){var t=x.responseText,i=t.indexOf('\\n');m.textContent=t.substring(i+1);"
@@ -808,6 +911,7 @@ class WebConfigServer extends Thread {
         + "x.send('data='+encodeURIComponent(a.value));}"
         + "function poll(){var x=new XMLHttpRequest();x.open('GET','/progress');"
         + "x.onload=function(){var t=x.responseText,i=t.indexOf('\\n'),j=t.indexOf('\\n',i+1);"
+        + "if(x.status!=200){document.getElementById('bmsg').textContent=t.substring(i+1);document.getElementById('addm').disabled=false;return;}"
         + "document.getElementById('bmsg').innerHTML=t.substring(i+1,j);"
         + "document.getElementById('albums').innerHTML=t.substring(j+1);"
         + "if(t.substring(0,i)=='RUN')setTimeout(poll,1500);else document.getElementById('addm').disabled=false;};"

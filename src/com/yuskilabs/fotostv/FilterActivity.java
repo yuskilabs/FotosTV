@@ -295,34 +295,38 @@ public class FilterActivity extends SettingsBase {
         }
         // «Todos» y «Ninguno» marcan o desmarcan toda la lista sin cerrar (luego se pueden tocar sueltos); «Aceptar» lo aplica.
         // No cabe un cuarto botón: «Atrás» cierra sin cambiar nada.
+        final boolean[] every = {false};       // se ha pulsado «Todos»
         final AlertDialog dlg = new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
             .setTitle(CATS[cat])
             .setMultiChoiceItems(labs, on, new DialogInterface.OnMultiChoiceClickListener() {
-                public void onClick(DialogInterface d, int which, boolean checked) { on[which] = checked; }
+                public void onClick(DialogInterface d, int which, boolean checked) { on[which] = checked; if (!checked) every[0] = false; }
             })
             .setPositiveButton("Aceptar", new DialogInterface.OnClickListener() {
                 public void onClick(DialogInterface d, int w) {
                     Set<String> x = sel.get(cat);
                     x.clear();
                     for (int i = 0; i < on.length; i++) if (on[i]) x.add(vals.get(i));
+                    // todos marcados = sin filtro en esta categoría: así también entran los valores que aparezcan más adelante (el año que viene…)
+                    if (x.size() == on.length && (every[0] || on.length > 1)) x.clear();
                     refresh();
                 }
             })
             .setNeutralButton("Ninguno", null)
             .setNegativeButton("Todos", null)
             .show();
-        markAll(dlg, AlertDialog.BUTTON_NEGATIVE, on, true);
-        markAll(dlg, AlertDialog.BUTTON_NEUTRAL, on, false);
+        markAll(dlg, AlertDialog.BUTTON_NEGATIVE, on, true, every);
+        markAll(dlg, AlertDialog.BUTTON_NEUTRAL, on, false, every);
         Dialogs.edgeKeys(dlg);
     }
 
     /** El botón marca (o desmarca) todos los valores de la lista sin cerrar la ventana. */
-    private static void markAll(AlertDialog dlg, int which, final boolean[] on, final boolean v) {
+    private static void markAll(AlertDialog dlg, int which, final boolean[] on, final boolean v, final boolean[] every) {
         final android.widget.ListView lv = dlg.getListView();
         Button b = dlg.getButton(which);
         if (b == null || lv == null) return;
         b.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) {
+                every[0] = v;
                 for (int i = 0; i < on.length; i++) { on[i] = v; lv.setItemChecked(i, v); }
             }
         });

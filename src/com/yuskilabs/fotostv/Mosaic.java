@@ -133,6 +133,8 @@ final class Mosaic {
     void regroup(Item it, Slideshow.Slide p) {
         List<Item> others = groups.get(it.key());
         if (others == null || p.bmp == null || p.item2 != null || host.width() < 1 || host.height() < 1) return;
+        java.util.Set<String> hid = Prefs.hiddenAll(ctx);
+        for (Item q : others) if (hid.contains(q.key())) return;      // se ocultó una de ellas: la principal sale sola
         List<G> got = new ArrayList<G>();
         got.add(new G(it, p.bmp));
         for (Item q : others) {

@@ -261,6 +261,7 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
                 int cur = Prefs.autoStopMin(SettingsActivity.this), nx = o[0];
                 for (int i = 0; i < o.length; i++) if (o[i] == cur) nx = o[(i + 1) % o.length];
                 Prefs.sp(SettingsActivity.this).edit().putInt("autoStopMin", nx).commit();
+                extrasSig = extrasSig();
                 stopBtn.setText(stopLabel());
             }
         });
@@ -275,7 +276,7 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
             public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, ProjectivyActivity.class)); }
         });
         Button check = side("Recargar álbumes", R.drawable.ic_refresh, new View.OnClickListener() {
-            public void onClick(View v) { checkAlbum(); }
+            public void onClick(View v) { checkAlbum(true); }
         });
         cacheBtn = side("Vaciar caché", R.drawable.ic_sweep, new View.OnClickListener() {
             public void onClick(View v) { clearCache(); }
@@ -540,6 +541,7 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
     private String extrasSig() {
         return Extras.on(this, Extras.SEARCH) + "," + Extras.on(this, Extras.TRIPS) + "," + Extras.on(this, Extras.STATS)
                 + "," + Prefs.profilesOn(this) + "," + Prefs.profile(this) + "," + Prefs.profiles(this).size()
+                + "," + Prefs.idleMin(this) + "," + Prefs.autoStopMin(this)
                 + "," + Prefs.profileName(this, Prefs.profile(this)) + "," + Prefs.profileIconIdx(this, Prefs.profile(this))
                 + "," + (Prefs.profileImageFile(this, Prefs.profile(this)) == null ? 0 : Prefs.profileImageFile(this, Prefs.profile(this)).lastModified());
     }
@@ -632,10 +634,14 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         }
     }
 
+    /** Usar la app rearma el inicio automático y el salvapantallas (si el pase se había cerrado solo). */
+    @Override public void onUserInteraction() {
+        super.onUserInteraction();
+        Session.clearClosed(this);
+    }
+
     @Override protected void onStart() {
         super.onStart();
-        // abrir la app de verdad rearma el inicio automático (no la vuelta justo después de que el pase se cierre solo)
-        if (Session.autoClosed && System.currentTimeMillis() - Session.autoClosedAt > 4000) Session.clearClosed(this);
         if (extrasSig != null && !extrasSig.equals(extrasSig())) { recreate(); return; }
         Guest.purgeExpired(this);
         if ("folder".equals(Prefs.musicMode(this)) && android.os.Build.VERSION.SDK_INT >= 23
@@ -651,6 +657,11 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         h.removeCallbacks(geoTick);
         h.post(geoTick);
         silentCheck();
+        live = new java.lang.ref.WeakReference<SettingsActivity>(this);
+        if (recheck) checkAlbum(false);
+        else if (checking) updateStatus("Recargando álbumes…");
+        else if (msgView.getVisibility() != View.VISIBLE || msgView.getText().toString().startsWith("\u2714")
+                || msgView.getText().toString().startsWith("Recargando")) updateStatus(null);     // la lista, al día al volver
         if (msgView.getVisibility() == View.VISIBLE && msgView.getText().toString().endsWith("\u2026")) startPulse();
         final WebConfigServer srv = new WebConfigServer(this, this);
         server = srv;
@@ -705,6 +716,7 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
                 Session.guestId = g.id;
                 Session.startKey = null;
                 Session.lastKey = null;
+                Session.music = 0;
                 Session.musicUrl = null;
                 startActivity(new Intent(SettingsActivity.this, PlayerActivity.class));
             }
@@ -822,7 +834,7 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         h.post(new Runnable() {
             public void run() {
                 updateStatus("Ajustes recibidos del móvil.");
-                checkAlbum();
+                checkAlbum(false);
             }
         });
     }
@@ -921,30 +933,55 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         if (pulse != null) { pulse.cancel(); pulse = null; }
     }
 
-    private void checkAlbum() {
+    static volatile boolean recheck;                    // se ha copiado de otra tele: comprobar los álbumes al volver aquí
+    private static volatile boolean checking;           // hay una comprobación en marcha (sigue aunque la pantalla se rehaga)
+    private static volatile java.lang.ref.WeakReference<SettingsActivity> live;
+
+    /** Vuelve a leer todos los álbumes; con gps, además se busca otra vez la ubicación de las fotos que no la tenían. */
+    private void checkAlbum(final boolean gps) {
+        recheck = false;
+        final android.content.Context c = getApplicationContext();
+        final int prof = Prefs.profile(c);
         final List<Prefs.Album> albums = Prefs.albumsAll(this);
+        checking = true;
         updateStatus("Recargando álbumes…");
         new Thread(new Runnable() {
             public void run() {
                 int ok = 0;
                 String err = null;
-                // también se vuelve a buscar la ubicación de las fotos que estaban guardadas sin ella
-                final int regps = MetaFetcher.forgetMissingGps(SettingsActivity.this);
+                Prefs.forceProfile(prof);
+                final int regps = gps ? MetaFetcher.forgetMissingGps(c) : 0;
                 for (Prefs.Album al : albums) {
                     try {
-                        Prefs.saveAlbumCache(SettingsActivity.this, al.url, AlbumFetcher.fetchAlbum(al.url));
+                        Prefs.saveAlbumCache(c, al.url, AlbumFetcher.fetchAlbum(al.url));
                         ok++;
                     } catch (Exception e) {
                         err = (al.name.length() > 0 ? al.name : al.url) + ": " + e.getMessage();
                     }
                 }
+                final boolean good = err == null;
                 final String m = albums.isEmpty() ? null
-                        : err == null ? "\u2714 Álbumes recargados (" + ok + ")."
+                        : good ? "\u2714 Álbumes recargados (" + ok + ")."
                             + (regps > 0 ? " Se vuelve a buscar la ubicación de " + regps + " fotos." : "")
                         : "\u2716 " + err;
-                h.post(new Runnable() { public void run() { updateStatus(m); } });
+                GeoService.start(c);
+                new Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
+                    public void run() {
+                        checking = false;
+                        SettingsActivity a = live == null ? null : live.get();
+                        if (a != null) a.checked(m, good);
+                    }
+                });
             }
         }).start();
+    }
+
+    /** Resultado de la comprobación; si ha ido bien, el aviso se quita solo a los pocos segundos. */
+    private void checked(String m, boolean good) {
+        updateStatus(m);
+        if (m == null || !good) return;
+        final int seq = statusSeq;
+        h.postDelayed(new Runnable() { public void run() { if (seq == statusSeq) updateStatus(null); } }, 8000);
     }
 
     // ------------------------------------------------------------ actualizaciones (GitHub Releases)
@@ -978,6 +1015,7 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
     }
 
     private void askUpdate(final Updater.Info info) {
+        if (isFinishing() || isDestroyed()) return;        // se salió mientras se buscaba
         String notes = info.notes.length() > 700 ? info.notes.substring(0, 700) + "…" : info.notes;
         new android.app.AlertDialog.Builder(this)
             .setTitle("Nueva versión " + info.version)
@@ -1161,6 +1199,7 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         int cur = Prefs.idleMin(this), next = IDLE_OPTS[0];
         for (int i = 0; i < IDLE_OPTS.length; i++) if (IDLE_OPTS[i] == cur) next = IDLE_OPTS[(i + 1) % IDLE_OPTS.length];
         Prefs.sp(this).edit().putInt("idleMin", next).commit();
+        extrasSig = extrasSig();
         idleBtn.setText(idleLabel());
         if (next > 0 && !idleServiceOn() && !reenableIdleService()) {
             idleHelp();

@@ -98,8 +98,9 @@ class Slideshow {
     private TextView clockSub, tvCaption;
     private View nightView;            // velo del modo noche
     private TextView creditView;       // marca de agua con quién hizo la foto (esquina inferior derecha)
-    private boolean nightOn, todayMode;
-    private java.util.Set<String> todayKeys;      // recuerdos de hoy «mezclados»: claves de las fotos de hoy
+    private boolean nightOn;
+    private volatile boolean todayMode;
+    private volatile java.util.Set<String> todayKeys;      // recuerdos de hoy «mezclados»: claves de las fotos de hoy
     private long nightSnooze;
     private int todayDay = -1;         // día en que se eligieron los «recuerdos de hoy»          // tras tocar el mando de noche, el modo noche espera un rato
     /** Movimiento suave de cada una de las dos imágenes (la que sale sigue moviéndose mientras se funde). */
@@ -110,6 +111,18 @@ class Slideshow {
     private boolean showingA = true, running, waiting, playingVideo, paused;
     private InfoPanel panel;
     private boolean resumeAfterInfo;
+    private boolean infoHeld;          // visor: la ficha paró el vídeo que se estaba viendo (al cerrarla, sigue)
+    private boolean vidReady;          // el vídeo de ahora ya está preparado
+    private long vidShown, vidSince;   // tiempo que lleva viéndose (sin contar las pausas) y desde cuándo corre (0 = parado)
+    private String resumeKey;          // «Al despertar: seguir» con orden al azar: la foto en la que se quedó, que sale primero
+    /** Descargas de vídeo del pase en marcha: al volver atrás a uno a medio bajar se ve en directo, sin bajarlo dos veces. */
+    private final java.util.Map<String, VidJob> vidJobs = new java.util.concurrent.ConcurrentHashMap<String, VidJob>();
+
+    private static class VidJob {
+        final java.util.concurrent.Future<java.io.File> fut;
+        final VideoProxy.Prog prog;
+        VidJob(java.util.concurrent.Future<java.io.File> f, VideoProxy.Prog p) { fut = f; prog = p; }
+    }
     private Slide cur;
     private final List<Item> hist = new ArrayList<Item>();
     private int histPos = -1, gen;
@@ -194,6 +207,9 @@ class Slideshow {
         gen++;
         hist.clear();
         histPos = -1;
+        vidJobs.clear();
+        resumeAfterInfo = false;
+        infoHeld = false;
         ex = Executors.newFixedThreadPool(2);
         vex = Executors.newSingleThreadExecutor();
         bex = Executors.newSingleThreadExecutor();
@@ -220,18 +236,24 @@ class Slideshow {
         if (Extras.on(ctx, Extras.WEATHER)) h.post(weatherTick);
         vcache.clean(keepVideos());
 
-        if (cfg != null) {
-            paused = cfg.manual;
-            rebuild(cfg.items);
-        } else {
-            rebuild(loadFromCache());
+        paused = cfg != null && cfg.manual;
+        if (cfg != null) rebuild(cfg.items);
+        else {                       // leer los álbumes guardados puede tardar: en segundo plano, sin parar la pantalla
+            all = new ArrayList<Item>();
+            items = new ArrayList<Item>();
+            idx = -1;
         }
         waiting = !browse();
         if (all.isEmpty()) status.setText(cfg != null ? "No hay fotos para mostrar." : "Cargando fotos…");
         else if (browse()) {
             if (idx + 1 >= 0 && idx + 1 < items.size()) browseTo(items.get(idx + 1));
         } else prefetch();
-        if (cfg == null) refresh();
+        if (cfg == null) reloadFromCache(new Runnable() {
+            public void run() {
+                if (!all.isEmpty()) prefetch();
+                refresh();
+            }
+        });
         if (!hintShown && (showHint || (cfg != null && cfg.hint != null))) {
             hintShown = true;   // el letrero de arriba solo sale la primera vez
             flash(cfg != null && cfg.hint != null ? cfg.hint : DEFAULT_HINT, 5000);
@@ -441,6 +463,7 @@ class Slideshow {
         progRow.bringToFront();
         vidCaption.bringToFront();
         if (creditView != null) creditView.bringToFront();
+        if (panel != null) panel.bringToFront();     // la ficha abierta nunca queda tapada por la foto o el vídeo que llega
         nightView.bringToFront();
     }
 
@@ -640,7 +663,6 @@ class Slideshow {
      * Por fecha: continúa desde la última foto mostrada.
      */
     private synchronized void rebuild(List<Item> list) {
-        list = filterForScreensaver(list);
         boolean keep = "keep".equals(order());
         java.util.Set<String> hidden = keep ? new java.util.HashSet<String>() : Prefs.hiddenAll(ctx);
         all = new ArrayList<Item>();
@@ -660,6 +682,7 @@ class Slideshow {
             if (smart()) {
                 items = smartList();
                 idx = -1;
+                resumeFirst();
                 return;
             }
             if (noRepeat()) {
@@ -670,6 +693,7 @@ class Slideshow {
             if (items.isEmpty()) newRound();
             else { Collections.shuffle(items); items = FxLogic.mixToday(items, todayKeys); }
             idx = -1;
+            resumeFirst();
             return;
         }
         final boolean asc = "asc".equals(order());
@@ -686,6 +710,25 @@ class Slideshow {
         String last = lastKey != null ? lastKey : (cfg == null && Prefs.resume(ctx) ? Prefs.lastShown(ctx) : null);
         if (last != null) for (int i = 0; i < items.size(); i++)
             if (items.get(i).key().equals(last)) { idx = i; break; }
+    }
+
+    /** Lee los álbumes guardados y les aplica los filtros en segundo plano; luego, en el hilo de pantalla, rehace la lista. */
+    private void reloadFromCache(final Runnable then) {
+        final int sess = session;
+        new Thread(new Runnable() {
+            public void run() {
+                List<Item> l = new ArrayList<Item>();
+                try { l = filterForScreensaver(loadFromCache()); } catch (Throwable e) { Diag.e("leer álbumes guardados", e); }
+                final List<Item> fl = l;
+                h.post(new Runnable() {
+                    public void run() {
+                        if (!running || sess != session) return;
+                        rebuild(fl);
+                        then.run();
+                    }
+                });
+            }
+        }, "pase-lista").start();
     }
 
     /** Salvapantallas y vista previa: «solo un lugar» y «recuerdos de hoy» (funciones extra). Si no queda nada, todo. */
@@ -729,6 +772,22 @@ class Slideshow {
         return l;
     }
 
+    /** «Al despertar: seguir» con un orden al azar: se empieza por la última foto que se vio. */
+    private void resumeFirst() {
+        if (cfg != null || lastKey != null || !Prefs.resume(ctx)) return;
+        String k = Prefs.lastShown(ctx);
+        if (k.length() == 0) return;
+        for (Item it : all) {
+            if (!it.key().equals(k)) continue;
+            List<Item> l = new ArrayList<Item>(items);
+            l.remove(it);
+            l.add(0, it);
+            items = l;
+            resumeKey = k;
+            return;
+        }
+    }
+
     private boolean isRandom() {
         String o = order();
         return "random".equals(o) || "norepeat".equals(o) || "smart".equals(o);
@@ -743,7 +802,7 @@ class Slideshow {
         if (seen == null) seen = Prefs.seen(ctx);
         boolean unseen = false;
         for (Item it : all) if (!seen.contains(it.key())) { unseen = true; break; }
-        if (!unseen) { seen.clear(); Prefs.saveSeen(ctx, seen); }
+        if (!unseen) forgetSeen();
         boolean boost = Extras.on(ctx, Extras.FAV_BOOST);
         List<Item> l = FxLogic.weightedOrder(all, seen, boost ? Prefs.favs(ctx) : null, boost, new java.util.Random());
         l = FxLogic.mixToday(l, todayKeys);
@@ -751,13 +810,16 @@ class Slideshow {
         return l;
     }
 
+    /** Fin de la vuelta: se olvidan como «ya vistas» solo las de esta lista (con un filtro puesto, las demás siguen apuntadas). */
+    private void forgetSeen() {
+        for (Item it : all) seen.remove(it.key());
+        Prefs.saveSeen(ctx, seen);
+    }
+
     /** Empieza una vuelta nueva con todas las fotos barajadas. */
     private void newRound() {
         if (smart()) { items = smartList(); return; }
-        if (noRepeat()) {
-            seen.clear();
-            Prefs.saveSeen(ctx, seen);
-        }
+        if (noRepeat()) forgetSeen();
         items = new ArrayList<Item>(all);
         Collections.shuffle(items);
         items = FxLogic.mixToday(items, todayKeys);
@@ -768,15 +830,30 @@ class Slideshow {
 
     private synchronized Item nextItem() {
         if (all.isEmpty()) return null;
-        idx++;
-        if (idx >= items.size()) {
-            if (isRandom()) newRound();
-            idx = 0;
+        boolean wrapped = false;
+        while (true) {
+            idx++;
+            if (idx >= items.size()) {
+                if (wrapped) { idx = 0; break; }        // todas están ya en cola (álbum muy pequeño): se repite
+                wrapped = true;
+                if (isRandom()) newRound();
+                idx = 0;
+            }
+            if (items.isEmpty()) return null;
+            if (!isRandom() || !already(items.get(idx))) break;
         }
         if (items.isEmpty()) return null;
         Item it = items.get(idx);
         lastKey = it.key();
         return it;
+    }
+
+    /** ¿Esta foto ya está preparada en la cola o, con «sin repetir», ya ha salido en esta vuelta (sola o en un mosaico)? */
+    private boolean already(Item it) {
+        String k = it.key();
+        for (Slide q : queue) if (q.item != null && q.item.key().equals(k)) return true;
+        if (k.equals(resumeKey)) { resumeKey = null; return false; }
+        return cfg == null && noRepeat() && seen != null && seen.contains(k);
     }
 
     private void markShown(Item it) {
@@ -798,6 +875,7 @@ class Slideshow {
 
     private void refresh() {
         final List<Prefs.Album> albums = Prefs.activeAlbums(ctx);
+        final int sess = session;
         ex.submit(new Runnable() {
             public void run() {
                 final List<Item> all = new ArrayList<Item>();
@@ -807,6 +885,10 @@ class Slideshow {
                     try {
                         d = AlbumFetcher.fetchAlbum(al.url);
                         Prefs.saveAlbumCache(ctx, al.url, d);
+                        if (d.partial) {          // Google solo ha dado las primeras: mejor la lista completa que ya se tenía
+                            AlbumFetcher.AlbumData full = Prefs.albumCache(ctx, al.url);
+                            if (full != null && full.items.size() > d.items.size()) d = full;
+                        }
                     } catch (Exception e) {
                         error = e.getMessage();
                         d = Prefs.albumCache(ctx, al.url);
@@ -816,23 +898,25 @@ class Slideshow {
                     for (Item it : d.items) { it.album = name; if (it.akey.length() == 0) it.akey = d.key; all.add(it); }
                 }
                 final String err = error;
+                if (sess != session) return;
+                final List<Item> fl = filterForScreensaver(all);
                 h.post(new Runnable() {
                     public void run() {
-                        if (!running) return;
+                        if (!running || sess != session) return;
                         if (all.isEmpty()) {
                             status.setText(err + "\nAbre la app «FotosTV» para configurarlo.");
                             return;
                         }
-                        rebuild(all);
+                        rebuild(fl);
                         if (Slideshow.this.all.isEmpty()) {
-                            status.setText("Todas las fotos están ocultas.\nPuedes recuperarlas desde la web de ajustes.");
+                            status.setText("Todas las fotos están ocultas.\nPuedes recuperarlas en Ajustes › Explorador.");
                             return;
                         }
                         prefetch();
                     }
                 });
                 h.postDelayed(new Runnable() {
-                    public void run() { if (running) refresh(); }
+                    public void run() { if (running && sess == session) refresh(); }
                 }, REFRESH_MS);
             }
         });
@@ -844,6 +928,18 @@ class Slideshow {
         try {
             if (Prefs.video(ctx) && MetaFetcher.isVideo(ctx, it)) {
                 loadingKey = it.key();
+                VidJob job = vidJobs.get(it.key());
+                if (job != null && !job.fut.isDone() && !VideoCache.ready(vcache.hdFile(it))) {   // aún se está bajando: en directo
+                    Slide t = new Slide();
+                    t.item = it;
+                    t.album = it.album;
+                    t.video = true;
+                    t.prog = job.prog;
+                    t.streamUrl = vcache.streamFor(it, job.prog);
+                    t.hdFut = job.fut;
+                    t.date = MetaFetcher.formatDate(it.ts, MetaFetcher.tzFor(ctx, it));
+                    return t;
+                }
                 java.io.File f = vcache.loadVideo(it);
                 if (f != null) {
                     Slide t = new Slide();
@@ -1121,7 +1217,7 @@ class Slideshow {
             h.postDelayed(this, 20000);
             if (browse()) return;
             prefetch();
-            if (waiting && !paused && !asleep() && count(2) > 0) { waiting = false; goNext(); }
+            if (waiting && (!paused || cur == null) && !asleep() && count(2) > 0) { waiting = false; goNext(); }
         }
     };
 
@@ -1132,9 +1228,23 @@ class Slideshow {
         while (running && guard++ < 50 && count(2) < AHEAD && count(0) < 2 && count(1) < 2 && queue.size() < 8) {
             Item it = nextItem();
             if (it == null) break;
-            if (Prefs.hiddenAll(ctx).contains(it.key())) continue;
+            if (isHidden(it)) continue;
             startBuild(it);
         }
+    }
+
+    /** ¿Está oculta? En el álbum «Ocultas» (lista tal cual) no se mira: ahí se ven justo esas. */
+    private boolean isHidden(Item it) {
+        return !"keep".equals(order()) && Prefs.hiddenAll(ctx).contains(it.key());
+    }
+
+    /** ¿El mosaico lleva alguna foto oculta después de prepararlo? */
+    private boolean mosaicHidden(Slide t) {
+        if (t.item2 == null) return false;
+        java.util.Set<String> hid = Prefs.hiddenAll(ctx);
+        if (hid.contains(t.item2.key())) return true;
+        if (t.others != null) for (Item o : t.others) if (hid.contains(o.key())) return true;
+        return false;
     }
 
     private void startBuild(final Item it) {
@@ -1200,9 +1310,13 @@ class Slideshow {
                 } catch (Throwable ignored) { }
                 try {
                     if (VideoCache.ready(vcache.hdFile(t.item))) f = vcache.hdFile(t.item);
-                    else fut = hdEx.submit(new java.util.concurrent.Callable<java.io.File>() {
-                        public java.io.File call() { return vcache.loadVideo(t.item, pr); }
-                    });
+                    else {
+                        fut = hdEx.submit(new java.util.concurrent.Callable<java.io.File>() {
+                            public java.io.File call() { return vcache.loadVideo(t.item, pr); }
+                        });
+                        for (Map.Entry<String, VidJob> e : vidJobs.entrySet()) if (e.getValue().fut.isDone()) vidJobs.remove(e.getKey());
+                        vidJobs.put(t.item.key(), new VidJob(fut, pr));
+                    }
                 } catch (Exception ignored) { }
                 // el vídeo solo entra en el pase cuando ya hay unos segundos descargados: mientras, siguen las fotos
                 if (f == null && fut != null) {
@@ -1246,12 +1360,17 @@ class Slideshow {
             return;
         }
         fails = 0;
-        if (Prefs.hiddenAll(ctx).contains(t.item.key())) {
+        if (isHidden(t.item)) {
             queue.remove(t);
             prefetch();
             return;
         }
-        if (waiting) { waiting = false; goNext(); }
+        if (t.state == 2 && mosaicHidden(t)) {      // se ocultó una de sus fotos mientras se montaba: se prepara otra vez sin ella
+            queue.remove(t);
+            startBuild(t.item);
+            return;
+        }
+        if (waiting && (!paused || cur == null)) { waiting = false; goNext(); }
         else prefetch();
     }
 
@@ -1387,6 +1506,10 @@ class Slideshow {
         final int sess = session;
         browseKey = it.key();
         h.removeCallbacks(tick);
+        if (cur != null && cur.hdFut != null && !cur.item.key().equals(it.key())) {   // el vídeo que se deja no sigue bajando: el siguiente no espera
+            cur.hdFut.cancel(true);
+            cur.hdFut = null;
+        }
         if (browseLoad != null) { browseLoad.cancel(true); browseLoad = null; }
         if (upLoad != null) { upLoad.cancel(true); upLoad = null; }
         if (loadingKey != null) {   // se salta un vídeo que aún estaba cargando: fuera el letrero
@@ -1546,6 +1669,10 @@ class Slideshow {
             }
         } else {
             flash("No hay fotos anteriores", 1500);
+            if (!paused && cur != null && !playingVideo) {        // si estaba en pausa, el pase sigue
+                h.removeCallbacks(tick);
+                h.postDelayed(tick, Prefs.interval(ctx) * 1000L);
+            }
         }
     }
 
@@ -1553,6 +1680,8 @@ class Slideshow {
         final int myGen = ++gen;
         h.removeCallbacks(tick);
         final int sess = session;
+        Boolean vid = Prefs.video(ctx) ? MetaFetcher.cachedVideo(ctx, it) : null;
+        if (vid != null && vid && !vcache.hdFile(it).exists() && !vcache.lqFile(it).exists()) flash("Cargando vídeo…", 5000);
         ex.submit(new Runnable() {
             public void run() {
                 final Slide s = buildSlide(it);
@@ -1611,14 +1740,23 @@ class Slideshow {
             return true;
         }
         boolean vid = playingVideo && player != null && revealed && cur != null && cur.video && panel == null;
+        if (keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY) {          // Play siempre pone en marcha
+            if (paused && !manual()) setPaused(false, true);
+            else if (vid && vidPaused) toggleVideoPause();
+            else if (paused) setPaused(false, true);
+            return true;
+        }
+        if (keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PAUSE) {         // Pausa siempre para
+            if (!paused) { if (!(vid && ctlMode)) setPaused(true, true); else if (!vidPaused) toggleVideoPause(); }
+            else if (vid && manual() && !vidPaused) { setCtl(true); toggleVideoPause(); }
+            return true;
+        }
         if (vid) {
             if (ctlMode) {
                 switch (keyCode) {
                     case android.view.KeyEvent.KEYCODE_DPAD_CENTER:
                     case android.view.KeyEvent.KEYCODE_ENTER:
-                    case android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-                    case android.view.KeyEvent.KEYCODE_MEDIA_PLAY:
-                    case android.view.KeyEvent.KEYCODE_MEDIA_PAUSE: toggleVideoPause(); return true;
+                    case android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: toggleVideoPause(); return true;
                     case android.view.KeyEvent.KEYCODE_DPAD_RIGHT: seekBy(5000); return true;
                     case android.view.KeyEvent.KEYCODE_DPAD_LEFT: seekBy(-5000); return true;
                     case android.view.KeyEvent.KEYCODE_DPAD_UP: setCtl(false); return true;
@@ -1642,8 +1780,6 @@ class Slideshow {
             case android.view.KeyEvent.KEYCODE_DPAD_CENTER:
             case android.view.KeyEvent.KEYCODE_ENTER:
             case android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-            case android.view.KeyEvent.KEYCODE_MEDIA_PLAY:
-            case android.view.KeyEvent.KEYCODE_MEDIA_PAUSE:
                 setPaused(!paused, true);       // OK: pausa / continúa
                 return true;
             case android.view.KeyEvent.KEYCODE_DPAD_UP:
@@ -1666,9 +1802,18 @@ class Slideshow {
         if (cur == null || cur.item == null || panel != null) return;
         resumeAfterInfo = !paused;
         setPaused(true, false);
+        infoHeld = false;
+        try {
+            if (playingVideo && player != null && vidReady && player.isPlaying()) {     // en el visor el pase ya está parado, pero el vídeo no
+                player.pause();
+                videoHold();
+                infoHeld = true;
+            }
+        } catch (Exception ignored) { }
+        final Item shown = cur.item;               // «Ocultar» actúa sobre la foto de la ficha, aunque por detrás ya haya llegado otra
         panel = new InfoPanel(ctx, cur.item, cur.album != null && cur.album.length() > 0 ? cur.album : cur.item.album,
                 new Runnable() { public void run() { closeInfo(); } },
-                new Runnable() { public void run() { closeInfo(); hideCurrent(); } });
+                new Runnable() { public void run() { closeInfo(); hide(shown); } });
         root.addView(panel, new FrameLayout.LayoutParams(-1, -1));
         panel.bringToFront();
     }
@@ -1678,8 +1823,12 @@ class Slideshow {
         if (panel == null) return;
         panel.detach();
         panel = null;
-        if (resumeAfterInfo) setPaused(false, true);
+        if (resumeAfterInfo) setPaused(false, !vidPaused);     // si el vídeo estaba parado a mano, sigue parado
+        else if (infoHeld && browse() && playingVideo && player != null) {
+            try { player.start(); videoRun(); } catch (Exception ignored) { }
+        }
         resumeAfterInfo = false;
+        infoHeld = false;
     }
 
     static boolean isNavKey(int keyCode) {
@@ -1709,10 +1858,18 @@ class Slideshow {
         if (p) {
             if (announce && manual()) flash("\u275A\u275A  Pase en pausa", 1500);
             h.removeCallbacks(tick);
-            if (playingVideo && player != null) try { player.pause(); } catch (Exception ignored) { }
+            if (playingVideo && player != null && vidReady) { try { player.pause(); } catch (Exception ignored) { } videoHold(); }
         } else {
             if (playingVideo && player != null) {
-                try { player.start(); } catch (Exception ignored) { }
+                if (!vidReady) { h.removeCallbacks(videoTimeout); h.postDelayed(videoTimeout, 60000); }   // aún cargando: se le da otro minuto
+                else if (announce || !vidPaused) {
+                    vidPaused = false;
+                    try { player.start(); } catch (Exception ignored) { }
+                    videoRun();
+                }
+            } else if (announce && waiting && count(2) > 0) {      // la siguiente llegó durante la pausa
+                waiting = false;
+                goNext();
             } else if (announce && cur != null) {
                 h.removeCallbacks(tick);
                 h.postDelayed(tick, Prefs.interval(ctx) * 1000L);
@@ -1722,9 +1879,13 @@ class Slideshow {
     }
 
     private void hideCurrent() {
-        if (cur == null) return;
+        if (cur != null) hide(cur.item);
+    }
+
+    private void hide(Item it) {
+        if (it == null) return;
         if (cfg != null && cfg.guest) { flash("Las fotos temporales no se pueden ocultar", 2000); return; }
-        Item it = cur.item;
+        boolean isCur = cur != null && cur.item != null && cur.item.key().equals(it.key());
         int hideAt = manual() ? indexOfKey(it.key()) : -1;
         Prefs.hide(ctx, it.key());
         synchronized (this) {
@@ -1743,9 +1904,21 @@ class Slideshow {
                 if (i <= histPos) histPos--;
             }
         }
-        for (int i = queue.size() - 1; i >= 0; i--)
-            if (queue.get(i).item.key().equals(it.key())) queue.remove(i);
-        flash("Foto ocultada. La encuentras en el álbum «Ocultas».", 2500);
+        List<Item> again = new ArrayList<Item>();
+        for (int i = queue.size() - 1; i >= 0; i--) {
+            Slide q = queue.get(i);
+            if (q.item.key().equals(it.key())) queue.remove(i);
+            else if (q.state == 2 && mosaicHidden(q)) { queue.remove(i); again.add(q.item); }   // mosaico ya listo que la llevaba: se rehace sin ella
+        }
+        if (cfg != null && cfg.items != null) {           // que no vuelva al salir con Inicio y volver
+            List<Item> left = new ArrayList<Item>();
+            for (Item x : cfg.items) if (!x.key().equals(it.key())) left.add(x);
+            cfg.items = left;
+        }
+        for (Item x : again) startBuild(x);
+        flash(Extras.on(ctx, Extras.HIDE_OCULTAS) ? "Foto ocultada. Se recupera en Ajustes › Explorador."
+                : "Foto ocultada. La encuentras en el álbum «Ocultas».", 2500);
+        if (!isCur) return;                               // la que se ve es otra: el pase o el visor siguen igual
         if (manual()) {
             // visor: se queda como estaba (parado o en pase) y pasa a la siguiente
             if (items.isEmpty()) {
@@ -1770,7 +1943,7 @@ class Slideshow {
             h.removeCallbacks(tick);
             releasePlayer();
             playingVideo = false;
-            status.setText("Todas las fotos están ocultas.\nPuedes recuperarlas desde la web de ajustes.");
+            status.setText("Todas las fotos están ocultas.\nPuedes recuperarlas en Ajustes › Explorador.");
             return;
         }
         goNext();
@@ -1948,6 +2121,30 @@ class Slideshow {
         vidCaption.setText(b.toString());
     }
 
+    /** El vídeo corre: cuenta el tiempo visto y pone el tope para pasar a lo siguiente (lo que queda y un margen, o «Duración máxima»). */
+    private void videoRun() {
+        vidSince = System.currentTimeMillis();
+        int pos = 0;
+        try { if (player != null) pos = player.getCurrentPosition(); } catch (Exception ignored) { }
+        armVideoTimeout(pos);
+    }
+
+    private void armVideoTimeout(int pos) {
+        h.removeCallbacks(videoTimeout);
+        if (paused || player == null || !vidReady) return;
+        int dur = 0;
+        try { dur = player.getDuration(); } catch (Exception ignored) { }
+        long seen = vidShown + (vidSince > 0 ? System.currentTimeMillis() - vidSince : 0);
+        h.postDelayed(videoTimeout, FxLogic.videoLeft(dur, pos, seen, manual() ? 0 : Extras.num(ctx, Extras.VIDEO_MAX) * 1000L));
+    }
+
+    /** El vídeo se para (pausa o ficha): el tope no corre mientras tanto. */
+    private void videoHold() {
+        if (vidSince > 0) vidShown += System.currentTimeMillis() - vidSince;
+        vidSince = 0;
+        h.removeCallbacks(videoTimeout);
+    }
+
     private void playVideo(final Slide s) {
         setVidCaption(s);
         playingVideo = true;
@@ -1959,6 +2156,7 @@ class Slideshow {
         videoHolder.animate().cancel();
         if (videoHolder.getVisibility() == View.VISIBLE && videoHolder.getAlpha() > 0.5f) freezeVideoFrame();
         releasePlayer();
+        if (s.startMs <= 0) vidShown = 0;
         videoHolder.setVisibility(View.VISIBLE);
         videoHolder.setAlpha(0.01f);   // casi invisible, pero la vista sigue pintándose por detrás
         if (surface == null) { videoWaitingSurface = s; h.postDelayed(videoTimeout, 30000); return; }
@@ -1975,22 +2173,25 @@ class Slideshow {
             mp.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                 public void onPrepared(MediaPlayer p) {
                     if (p != player) return;
-                    h.removeCallbacks(videoTimeout);
+                    vidReady = true;
                     if (!Prefs.sound(ctx) || nightOn) p.setVolume(0f, 0f); else Music.duck(true);   // con el sonido del vídeo, la música se calla
                     if (s.startMs > 0) { try { p.seekTo(s.startMs); } catch (Exception ignored) { } }
                     h.removeCallbacks(progTick);
                     h.post(progTick);
                     p.start();   // también en pausa: hace falta para pintar el primer fotograma
-                    int dur = p.getDuration();
-                    int cap = manual() ? 0 : Extras.num(ctx, Extras.VIDEO_MAX) * 1000;   // «Duración máxima»: pasado ese rato, a lo siguiente
-                    if (!paused) h.postDelayed(videoTimeout, cap > 0 && (dur <= 0 || cap < dur) ? cap : (dur > 0 ? dur : 5 * 60 * 1000) + 15000L);
+                    vidSince = paused && !manual() ? 0 : System.currentTimeMillis();
+                    armVideoTimeout(s.startMs);
                     h.postDelayed(revealLater, 2500);   // por si el reproductor no avisa del primer fotograma
                 }
             });
             mp.setOnInfoListener(new MediaPlayer.OnInfoListener() {
                 public boolean onInfo(MediaPlayer p, int what, int extra) {
                     if (p == player && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                        if (paused && !manual()) { try { p.pause(); } catch (Exception ignored) { } }
+                        if (paused && (!manual() || panel != null)) {
+                            try { p.pause(); } catch (Exception ignored) { }
+                            videoHold();
+                            if (panel != null) infoHeld = true;
+                        }
                         frameRendered = true;
                         h.removeCallbacks(revealLater);
                         h.postDelayed(revealLater, 250);   // da tiempo a que la vista pinte ese fotograma
@@ -2092,13 +2293,11 @@ class Slideshow {
             if (vidPaused) {
                 vidPaused = false;
                 player.start();
-                int left = Math.max(5000, player.getDuration() - player.getCurrentPosition());
-                h.removeCallbacks(videoTimeout);
-                h.postDelayed(videoTimeout, left + 15000L);
+                videoRun();
             } else {
                 vidPaused = true;
                 player.pause();
-                h.removeCallbacks(videoTimeout);
+                videoHold();
             }
         } catch (Exception ignored) { }
     }
@@ -2114,6 +2313,7 @@ class Slideshow {
             int target = Math.max(0, Math.min(max, c + ms));
             if (ms > 0 && target <= c) return;
             player.seekTo(target);
+            if (!vidPaused) armVideoTimeout(target);        // al retroceder queda más vídeo por ver
         } catch (Exception ignored) { }
         h.removeCallbacks(progTick);
         h.postDelayed(progTick, 150);
@@ -2121,6 +2321,9 @@ class Slideshow {
 
     private void releasePlayer() {
         vidPaused = false;
+        vidReady = false;
+        if (vidSince > 0) vidShown += System.currentTimeMillis() - vidSince;
+        vidSince = 0;
         if (ctlMode) setCtl(false);
         if (revealed) videoUi(false);
         h.removeCallbacks(progTick);
@@ -2192,9 +2395,10 @@ class Slideshow {
             if (!running) return;
             boolean want = Extras.isNight(ctx) && System.currentTimeMillis() > nightSnooze;
             if (Extras.on(ctx, Extras.TODAY) && todayDay != java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR)) {
-                rebuild(loadFromCache());                 // pasada la medianoche, los recuerdos del día nuevo
-                queue.clear();
-                prefetch();
+                todayDay = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR);
+                reloadFromCache(new Runnable() {          // pasada la medianoche, los recuerdos del día nuevo
+                    public void run() { queue.clear(); prefetch(); }
+                });
             }
             if (want != nightOn) setNight(want);
             h.postDelayed(this, 60 * 1000L);

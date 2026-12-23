@@ -18,7 +18,7 @@ public class PhotoDream extends DreamService {
 
     @Override public void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (Session.autoClosed) { finish(); return; }   // ya se cerró solo: no vuelve hasta abrir la app
+        if (Session.isClosed(this)) { finish(); return; }   // ya se cerró solo: no vuelve hasta usar la app o pasadas 12 horas
         setInteractive(true);          // las flechas controlan el pase
         setFullscreen(true);
         setScreenBright(true);
@@ -38,7 +38,7 @@ public class PhotoDream extends DreamService {
         if (show != null && show.infoOpen()) {                                      // ficha abierta: Atrás vuelve al pase; las flechas y OK mueven y pulsan sus botones
             int kc = e.getKeyCode();
             if (kc == KeyEvent.KEYCODE_BACK || kc == KeyEvent.KEYCODE_ESCAPE) {
-                if (e.getAction() == KeyEvent.ACTION_DOWN) { show.closeInfo(); eatBackUp = true; }
+                if (e.getAction() == KeyEvent.ACTION_DOWN) { if (!show.infoBack()) show.closeInfo(); eatBackUp = true; }
                 return true;
             }
             return super.dispatchKeyEvent(e);

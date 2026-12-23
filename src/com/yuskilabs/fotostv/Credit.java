@@ -15,7 +15,7 @@ final class Credit {
     /**
      * Reglas en uso. Si han cambiado desde la última vez, se olvida lo ya calculado para que se recalcule con las nuevas.
      */
-    private static synchronized String rulesFor(Context ctx, android.content.SharedPreferences m) {
+    static synchronized String rulesFor(Context ctx, android.content.SharedPreferences m) {
         String r = Extras.str(ctx, Extras.CREDIT_RULES, "");
         int hash = r.hashCode();
         if (rulesNow == null || hash != rulesHash) {
@@ -49,25 +49,27 @@ final class Credit {
             }
             boolean camKnown = cam != null && cam.length() > 0;
             String name = camKnown ? FxLogic.credit(cam, null, rules) : "";
-            if (name.length() > 0) { m.edit().putString(k, name).apply(); return name; }
+            // una regla de archivo que va antes manda: entonces hace falta también el nombre del archivo
+            if (name.length() > 0 && !FxLogic.fileRuleFirst(cam, rules)) { m.edit().putString(k, name).apply(); return name; }
             if (!net) return null;
             if (!camKnown) {
                 String got = MetaFetcher.fetchCam(it);       // null = no se pudo leer
                 if (got != null && got.length() > 0) {
                     camKnown = true;
+                    cam = got;
                     try { GeoIndex.get(ctx).putCam(it.key(), got); } catch (Throwable ignored) { }
                     name = FxLogic.credit(got, null, rules);
-                    if (name.length() > 0) { m.edit().putString(k, name).apply(); return name; }
+                    if (name.length() > 0 && !FxLogic.fileRuleFirst(cam, rules)) { m.edit().putString(k, name).apply(); return name; }
                 }
             }
             boolean fileOk = false;
             if (it.id.length() > 0 && it.akey.length() > 0) {
                 try {
                     String fn = AlbumFetcher.fileName(it.id, it.akey);
-                    if (fn.length() > 0) { fileOk = true; name = FxLogic.credit(null, fn, rules); }
+                    if (fn.length() > 0) { fileOk = true; name = FxLogic.credit(camKnown ? cam : null, fn, rules); }
                 } catch (Throwable ignored) { }
             }
-            if (name.length() > 0 || camKnown || fileOk) m.edit().putString(k, name).apply();
+            if (fileOk || (camKnown && name.length() == 0)) m.edit().putString(k, name).apply();
             return name;
         } catch (Throwable t) { Diag.e("autor", t); return ""; }
     }

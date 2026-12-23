@@ -30,6 +30,7 @@ final class FilterData {
         for (int i = 0; i < n; i++) {
             Item it = a.get(i);
             if (it.ts > 0) {
+                cal.setTimeZone(it.zone());
                 cal.setTimeInMillis(it.ts);
                 t[0][i] = String.valueOf(cal.get(Calendar.YEAR));
                 t[1][i] = cap(FxLogic.MONTHS[cal.get(Calendar.MONTH)]);
@@ -72,6 +73,23 @@ final class FilterData {
             sel.add(s);
         }
         return sel;
+    }
+
+    /** ¿El filtro lleva ese álbum? */
+    static boolean has(String q, String album) {
+        return q != null && q.length() > 0 && q.charAt(0) == PREFIX && decode(q).get(5).contains(album);
+    }
+
+    /** Un álbum ha cambiado de nombre: el mismo filtro (o la búsqueda «álbum exacto») con el nombre nuevo. Con «both», sigue valiendo también el de antes. */
+    static String renameAlbum(String q, String old, String nw, boolean both) {
+        if (q == null || q.length() == 0 || old.length() == 0 || nw.length() == 0) return q;
+        if (q.charAt(0) == '\u0002' && q.startsWith("\u0002" + old + "\u0002") && !both) return "\u0002" + nw + q.substring(old.length() + 1);
+        if (q.charAt(0) != PREFIX) return q;
+        List<Set<String>> s = decode(q);
+        if (!s.get(5).contains(old)) return q;
+        if (!both) s.get(5).remove(old);
+        s.get(5).add(nw);
+        return encode(s);
     }
 
     /** ¿La foto i cumple todas las categorías menos «skip»? (-1: todas) */

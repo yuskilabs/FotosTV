@@ -86,7 +86,9 @@ class Guest {
     /** Los temporales que siguen vigentes (primero el que caduca antes). Antes borra los caducados. */
     static synchronized List<G> list(Context c) {
         purgeExpired(c);
-        List<G> l = readAll(c);
+        long now = System.currentTimeMillis();
+        List<G> l = new ArrayList<G>();
+        for (G g : readAll(c)) if (g.expires > now) l.add(g);       // lo caducado puede estar aún borrándose
         java.util.Collections.sort(l, new java.util.Comparator<G>() {
             public int compare(G a, G b) { return a.expires < b.expires ? -1 : (a.expires > b.expires ? 1 : 0); }
         });
@@ -94,7 +96,7 @@ class Guest {
     }
 
     static synchronized G find(Context c, String id) {
-        for (G g : readAll(c)) if (g.id.equals(id)) return g;
+        for (G g : readAll(c)) if (g.id.equals(id)) return g.expires > System.currentTimeMillis() ? g : null;
         return null;
     }
 
@@ -126,24 +128,37 @@ class Guest {
     }
 
     // ---------------------------------------------------------------- borrado total
-    static synchronized void remove(Context c, String id) {
-        List<G> l = readAll(c), keep = new ArrayList<G>();
-        for (G g : l) {
-            if (g.id.equals(id)) wipe(c, g); else keep.add(g);
+    static void remove(Context c, String id) {
+        synchronized (Guest.class) {
+            List<G> l = readAll(c);
+            for (G g : l) if (g.id.equals(id)) g.expires = 0;
+            writeAll(c, l);
         }
-        writeAll(c, keep);
-        map = null;
+        purgeExpired(c);
     }
 
-    /** Quita todo lo caducado. Se llama al abrir la app, al volver a ella y al mirar la lista. */
-    static synchronized void purgeExpired(Context c) {
-        List<G> l = readAll(c), keep = new ArrayList<G>();
+    /**
+     * Quita todo lo caducado. Se llama al abrir la app, al volver a ella y al mirar la lista. Borrar bien exige mirar los
+     * álbumes de la casa, así que desde la pantalla se hace aparte.
+     */
+    static void purgeExpired(Context ctx) {
+        final Context c = ctx.getApplicationContext();
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { purge(c); return; }
         long now = System.currentTimeMillis();
-        boolean changed = false;
-        for (G g : l) {
-            if (g.expires <= now) { wipe(c, g); changed = true; } else keep.add(g);
+        boolean any = sp(c).contains("token") && sp(c).getLong("tokenExp", 0) <= now;
+        for (G g : readAll(c)) if (g.expires <= now) any = true;
+        if (any) new Thread(new Runnable() { public void run() { purge(c); } }, "guest-purge").start();
+    }
+
+    private static void purge(Context c) {
+        List<G> dead = new ArrayList<G>(), keep = new ArrayList<G>();
+        long now = System.currentTimeMillis();
+        for (G g : readAll(c)) if (g.expires <= now) dead.add(g);
+        for (G g : dead) wipe(c, g);
+        synchronized (Guest.class) {
+            for (G g : readAll(c)) if (g.expires > now) keep.add(g);
+            if (!dead.isEmpty()) { writeAll(c, keep); map = null; }
         }
-        if (changed) { writeAll(c, keep); map = null; }
         // restos sueltos (por ejemplo, tras un cierre a mitad de borrado)
         File[] gd = guestThumbRoot(c).listFiles();
         if (gd != null) {
@@ -171,12 +186,22 @@ class Guest {
             File[] vs = new File(c.getCacheDir(), "videos").listFiles();
             SharedPreferences m = Prefs.meta(c);
             SharedPreferences.Editor ed = m.edit();
-            java.util.Set<String> seen = Prefs.seen(c);
-            boolean seenChanged = false;
-            java.util.Set<String> keys = new java.util.HashSet<String>();
+            java.util.Set<String> keys = new java.util.HashSet<String>(), house = houseKeys(c);
+            GeoIndex geo = GeoIndex.get(c);
             for (Item it : d.items) {
                 String k = it.key();
+                if (house.contains(k)) continue;          // también está en un álbum de la casa: lo suyo no se toca
                 keys.add(k);
+                double[] at = MetaFetcher.knownGps(c, it);
+                try {
+                    geo.getWritableDatabase().delete("photos", "k=?", new String[]{k});
+                    geo.getWritableDatabase().delete("cams", "k=?", new String[]{k});
+                    // el nombre del lugar, salvo que la casa tenga fotos ahí
+                    if (at != null && geo.count(" WHERE cell='" + GeoIndex.cell(at[0], at[1]) + "'") == 0) {
+                        String pk = "p8_" + GeoIndex.cell(at[0], at[1]);
+                        ed.remove(pk).remove(pk + "_t");
+                    }
+                } catch (Throwable ignored) { }
                 String x = m.getString("x_" + k, null);
                 if (x != null) {
                     try {
@@ -191,11 +216,14 @@ class Guest {
                         if (o.has("lat")) ed.remove(String.format(java.util.Locale.US, "p_%.2f,%.2f", o.getDouble("lat"), o.getDouble("lon")));
                     }
                 } catch (Exception ignored) { }
-                ed.remove("v2_" + k).remove("x_" + k).remove("d1_" + k);
-                if (seen.remove(k)) seenChanged = true;
+                ed.remove("v2_" + k).remove("x_" + k).remove("d1_" + k).remove("cr2_" + k);
             }
-            if (seenChanged) ed.putStringSet("seen", seen);
-            if (m.getString("last", "").length() > 0 && keys.contains(m.getString("last", ""))) ed.remove("last");
+            for (String[] p : Prefs.profiles(c)) {        // «ya vistas» y «última foto», de cada perfil
+                String own = "0".equals(p[0]) ? "" : "_" + p[0];
+                java.util.Set<String> seen = new java.util.HashSet<String>(m.getStringSet("seen" + own, new java.util.HashSet<String>()));
+                if (seen.removeAll(keys)) ed.putStringSet("seen" + own, seen);
+                if (keys.contains(m.getString("last" + own, ""))) ed.remove("last" + own);
+            }
             ed.commit();
             if (vs != null) for (File f : vs) {
                 String n = f.getName();
@@ -205,6 +233,22 @@ class Guest {
             if (Session.lastKey != null && keys.contains(Session.lastKey)) Session.lastKey = null;
         }
         Prefs.deleteAlbumCache(c, ck(g.url));
+    }
+
+    /** Claves de las fotos de los álbumes de la casa, de todos los perfiles. */
+    private static java.util.Set<String> houseKeys(Context c) {
+        java.util.Set<String> s = new java.util.HashSet<String>(), urls = new java.util.HashSet<String>();
+        try {
+            for (String[] p : new ArrayList<String[]>(Prefs.profiles(c))) {
+                Prefs.forceProfile(Integer.parseInt(p[0]));
+                for (Prefs.Album a : Prefs.albums(c)) urls.add(a.url);
+            }
+        } finally { Prefs.forceProfile(null); }
+        for (String u : urls) {
+            AlbumFetcher.AlbumData d = Prefs.albumCache(c, u);
+            if (d != null) for (Item it : d.items) s.add(it.key());
+        }
+        return s;
     }
 
     static void deleteTree(File f) {

@@ -116,6 +116,7 @@ public class StatsActivity extends SettingsBase {
         d.first = Long.MAX_VALUE;
         for (Item it : all) {
             if (it.ts > 0) {
+                cal.setTimeZone(it.zone());
                 cal.setTimeInMillis(it.ts);
                 add(years, String.valueOf(cal.get(Calendar.YEAR)), it);
                 d.dated++;

@@ -275,7 +275,9 @@ class InfoPanel extends FrameLayout {
     private void fill(MetaFetcher.Details d, String file, String place) {
         rows.removeAllViews();
         if (file.length() > 0) addRow(R.drawable.ic_file, "Archivo", file);
-        if (d.date > 0) {
+        if (!d.hasTime && item.ts > 0 && d.date == item.ts) {   // vídeos y fotos sin EXIF: día y hora de Google, con la hora del lugar
+            addRow(R.drawable.ic_date_range, "Fecha", MetaFetcher.formatDateTime(item.ts, MetaFetcher.tzFor(getContext(), item)));
+        } else if (d.date > 0) {
             addRow(R.drawable.ic_date_range, "Fecha", new SimpleDateFormat("EEEE, d 'de' MMMM 'de' yyyy", MetaFetcher.ES).format(new Date(d.date)));
             if (d.hasTime) addRow(R.drawable.ic_schedule, "Hora", new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date(d.date)));
         }

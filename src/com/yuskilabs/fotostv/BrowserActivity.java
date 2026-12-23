@@ -191,6 +191,12 @@ public class BrowserActivity extends Activity {
         loadEntries();
     }
 
+    /** Usar la app rearma el inicio automático y el salvapantallas (si el pase se había cerrado solo). */
+    @Override public void onUserInteraction() {
+        super.onUserInteraction();
+        Session.clearClosed(this);
+    }
+
     @Override protected void onResume() {
         super.onResume();
         h.removeCallbacks(guestTick);
@@ -202,16 +208,9 @@ public class BrowserActivity extends Activity {
             return;
         }
         if (placeMode) {
-            if (current != null && photoGrid != null) {
-                favSet = Prefs.favs(this);
-                current.items = BrowseUtil.visible(current.src, Prefs.hiddenAll(this));
-                EntryOps.reapply(current);
-                ((BaseAdapter) photoGrid.getAdapter()).notifyDataSetChanged();
-                updateCount();
-            }
+            refreshAfterChange(photoPos());
         } else if (loaded) {
-            int fp = photoGrid != null ? photoGrid.getFirstVisiblePosition() : 0;
-            refreshAfterChange(fp);       // por si se ha ocultado o marcado algo en el visor
+            refreshAfterChange(photoPos());       // por si se ha ocultado o marcado algo en el visor
         }
         // al volver de la pantalla completa, el mosaico se coloca en la última foto vista
         if (level == 1 && photoGrid != null && current != null && Session.lastKey != null) {
@@ -280,10 +279,19 @@ public class BrowserActivity extends Activity {
         }
     }
 
+    /** Pone los álbumes ya cargados en el orden elegido (sin volver a leerlos). */
+    void sortReal() {
+        List<Entry> l = new ArrayList<Entry>();
+        for (Prefs.Album al : Prefs.albumsAll(this)) for (Entry e : real) if (e.url.equals(al.url)) { l.add(e); break; }
+        for (Entry e : real) if (!l.contains(e)) l.add(e);
+        real = new ArrayList<Entry>(EntryOps.sortEntries(this, l));
+    }
+
     void loadEntries() {
         act.submit(new Runnable() {
             public void run() {
                 final List<Entry> list = new ArrayList<Entry>();
+                int bad = 0;
                 for (Prefs.Album al : Prefs.albumsAll(BrowserActivity.this)) {
                     if (destroyed) return;
                     AlbumFetcher.AlbumData d = Prefs.albumCache(BrowserActivity.this, al.url);
@@ -292,11 +300,13 @@ public class BrowserActivity extends Activity {
                             d = AlbumFetcher.fetchAlbum(al.url);
                             Prefs.saveAlbumCache(BrowserActivity.this, al.url, d);
                         } catch (Exception e) {
+                            bad++;
                             continue;
                         }
                     }
                     list.add(EntryOps.makeEntry(al, d));
                 }
+                final int failed = bad;
                 final List<Entry> fin = EntryOps.sortEntries(BrowserActivity.this, list);
                 final List<Entry> vl = EntryOps.buildVirtual(BrowserActivity.this, list);
                 h.post(new Runnable() {
@@ -308,7 +318,11 @@ public class BrowserActivity extends Activity {
                         refreshOff();
                         compose();
                         loaded = true;
-                        if (entries.isEmpty()) {
+                        if (failed > 0 && !entries.isEmpty())
+                            showToastLong(failed == 1 ? "Un álbum no se ha podido leer. Se vuelve a intentar ahora." : failed + " álbumes no se han podido leer. Se vuelve a intentar ahora.");
+                        if (entries.isEmpty() && failed > 0) {
+                            showMessage("No se han podido leer los álbumes.\nComprueba la conexión a internet y vuelve a entrar.");
+                        } else if (entries.isEmpty()) {
                             showMessage("No hay álbumes.\nAñádelos desde la web de ajustes de FotosTV.");
                         } else {
                             showAlbums();
@@ -338,7 +352,8 @@ public class BrowserActivity extends Activity {
     final java.util.Map<String, Entry> guestMap = new java.util.HashMap<String, Entry>();
 
     void compose() {
-        java.util.Set<String> hid = Prefs.hidden(this);
+        java.util.Set<String> own = Prefs.hidden(this);         // las que ha ocultado este perfil: son las del álbum «Ocultas»
+        java.util.Set<String> hid = Prefs.hiddenAll(this);       // y las que ha ocultado quien comparte: esas no se ven en ningún sitio
         favSet = Prefs.favs(this);
         for (Entry e : real) {
             e.items = BrowseUtil.visible(e.src, hid);
@@ -349,8 +364,8 @@ public class BrowserActivity extends Activity {
         java.util.LinkedHashMap<String, Item> hidden = new java.util.LinkedHashMap<String, Item>();
         for (Entry e : real) {
             for (Item it : e.src) {
-                if (hid.contains(it.key())) { if (!hidden.containsKey(it.key())) hidden.put(it.key(), it); }
-                else if (!vis.containsKey(it.key())) vis.put(it.key(), it);
+                if (own.contains(it.key())) { if (!hidden.containsKey(it.key())) hidden.put(it.key(), it); }
+                else if (!hid.contains(it.key()) && !vis.containsKey(it.key())) vis.put(it.key(), it);
             }
         }
         if (allE == null) { allE = new Entry(); allE.kind = 1; allE.title = "Todas"; }
@@ -371,7 +386,7 @@ public class BrowserActivity extends Activity {
             if (hidE == null) { hidE = new Entry(); hidE.kind = 3; hidE.title = "Ocultas"; }
             hidE.items = new ArrayList<Item>(hidden.values());
             EntryOps.reapply(hidE);
-            if (hidE.cover == null || !hid.contains(hidE.cover.key())) EntryOps.pickCover(BrowserActivity.this, hidE);
+            if (hidE.cover == null || !own.contains(hidE.cover.key())) EntryOps.pickCover(BrowserActivity.this, hidE);
         }
         entries.clear();
         // temporales de invitado: siempre al principio y aparte de todo lo demás
@@ -415,7 +430,17 @@ public class BrowserActivity extends Activity {
 
     /** Vuelve a pintar la pantalla actual tras ocultar, mostrar o marcar una favorita. */
     void refreshAfterChange(int keepPos) {
-        compose();
+        String keep = null;         // la foto donde estaba el foco: se vuelve a ella aunque cambie de sitio
+        if (level == 1 && current != null) {
+            List<Item> sh = current.shown();
+            if (keepPos >= 0 && keepPos < sh.size()) keep = sh.get(keepPos).key();
+        }
+        if (placeMode) {            // mosaico de búsqueda, filtro o lugar: no es de la lista de álbumes, se rehace él solo
+            if (current == null) return;
+            favSet = Prefs.favs(this);
+            current.items = BrowseUtil.visible(current.src, Prefs.hiddenAll(this));
+            EntryOps.reapply(current);
+        } else compose();
         if (current != null && current.onlyVideos) { rebuildVids(); updateCount(); }
         if (level == 0 && albumGrid != null) {
             ((BaseAdapter) albumGrid.getAdapter()).notifyDataSetChanged();
@@ -423,10 +448,20 @@ public class BrowserActivity extends Activity {
             if (!entries.contains(current)) { showAlbums(); return; }
             if (photoGrid != null) {
                 ((BaseAdapter) photoGrid.getAdapter()).notifyDataSetChanged();
-                int n = current.shown().size();
-                if (n > 0) photoGrid.setSelection(Math.max(0, Math.min(keepPos, n - 1)));
+                List<Item> sh = current.shown();
+                int n = sh.size(), at = Math.max(0, Math.min(keepPos, n - 1));
+                for (int i = 0; keep != null && i < n; i++) if (sh.get(i).key().equals(keep)) { at = i; break; }
+                if (n > 0 && at != photoGrid.getSelectedItemPosition()) photoGrid.setSelection(at);
+                updateCount();
             }
         }
+    }
+
+    /** Foto donde está el foco (o la primera que se ve, si el foco está en los botones). */
+    int photoPos() {
+        if (photoGrid == null) return 0;
+        int p = photoGrid.getSelectedItemPosition();
+        return p >= 0 ? p : photoGrid.getFirstVisiblePosition();
     }
 
     /** Actualiza los álbumes desde Google en segundo plano, sin bloquear el mosaico. */
@@ -457,6 +492,19 @@ public class BrowserActivity extends Activity {
         if (destroyed) return;
         boolean changed = false;
         for (Entry f : fresh) {
+            boolean there = false;
+            for (Entry e : real) if (e.url.equals(f.url)) there = true;
+            if (!there && !selMode && moveEntry == null) {        // al abrir no se pudo leer y ahora sí: entra en la lista
+                boolean mine = false;
+                for (Prefs.Album al : Prefs.albumsAll(this)) if (al.url.equals(f.url)) mine = true;
+                if (mine) {
+                    EntryOps.computeNew(BrowserActivity.this, f);
+                    real.add(f);
+                    sortReal();
+                    changed = true;
+                }
+                continue;
+            }
             for (Entry e : real) {
                 if (e.url.equals(f.url) && e.src.size() != f.src.size()) {
                     e.src = f.src;            // se cambia la lista entera, no se modifica la anterior
@@ -466,7 +514,7 @@ public class BrowserActivity extends Activity {
             }
         }
         if (!changed) return;
-        refreshAfterChange(photoGrid != null ? photoGrid.getFirstVisiblePosition() : 0);
+        refreshAfterChange(photoPos());
     }
 
 
@@ -549,7 +597,9 @@ public class BrowserActivity extends Activity {
                     String n = "manual".equals(m) ? "newest" : "newest".equals(m) ? "oldest" : "manual";
                     Prefs.sp(BrowserActivity.this).edit().putString("albumSort", n).commit();
                     refocus = "sort";
-                    loadEntries();
+                    sortReal();
+                    compose();
+                    showAlbums();
                 }
             }));
             head.addView(colsControl("album", ALBUM_COLS_RANGE, albumCols, "albumCols", true));
@@ -589,7 +639,8 @@ public class BrowserActivity extends Activity {
 
     void refreshOff() {
         java.util.Set<String> o = new java.util.HashSet<String>();
-        for (Prefs.Album al : Prefs.albumsAll(this)) if (!al.show) o.add(al.url);
+        if (!"all".equals(Prefs.albumMode(this)))           // con «todos los álbumes» en el pase no hay ninguno fuera
+            for (Prefs.Album al : Prefs.albumsAll(this)) if (!al.show) o.add(al.url);
         offUrls = o;
     }
 
@@ -632,11 +683,15 @@ public class BrowserActivity extends Activity {
             if (destroyed) return;
             boolean had = !guestMap.isEmpty();
             if (had && loaded) {
-                int before = guestMap.size();
                 Guest.purgeExpired(BrowserActivity.this);
-                int fp = photoGrid != null ? photoGrid.getFirstVisiblePosition() : 0;
-                refreshAfterChange(fp);
-                if (guestMap.size() < before && level == 1 && current != null && !entries.contains(current)) showAlbums();
+                List<Guest.G> now = Guest.list(BrowserActivity.this);
+                boolean same = now.size() == guestMap.size();
+                for (Guest.G g : now) {
+                    Entry ge = guestMap.get(g.id);
+                    if (ge == null) same = false; else ge.expires = g.expires;
+                }
+                if (!same) refreshAfterChange(photoPos());        // solo si alguno ha caducado o es nuevo: si no, el foco no se toca
+                else if (level == 0 && albumGrid != null) ((BaseAdapter) albumGrid.getAdapter()).notifyDataSetChanged();
             }
             h.postDelayed(this, 30000);
         }
@@ -957,6 +1012,7 @@ public class BrowserActivity extends Activity {
         return new View.OnClickListener() {
             public void onClick(View v) {
                 if (current == null || current.items.isEmpty()) return;
+                if (current.shown().isEmpty()) { showToast("No hay nada que mostrar con el filtro puesto."); return; }
                 if (music && Prefs.musicRadio(BrowserActivity.this).length() == 0 && Prefs.musicFolder(BrowserActivity.this).length() == 0) {
                     showToast("Elige antes una emisora o una carpeta de música en Ajustes.");
                     return;
@@ -970,7 +1026,7 @@ public class BrowserActivity extends Activity {
                 Session.lastKey = null;
                 Session.music = music ? 1 : 0;
                 Session.musicUrl = current.kind == 0 ? BrowseUtil.nullIfEmpty(Extras.albumMusic(BrowserActivity.this, current.url)) : null;
-                startActivity(new Intent(BrowserActivity.this, PlayerActivity.class));
+                startActivity(new Intent(BrowserActivity.this, PlayerActivity.class).putExtra("explorer", true));
             }
         };
     }
@@ -986,7 +1042,7 @@ public class BrowserActivity extends Activity {
         Session.lastKey = null;
         Session.music = 0;
         Session.musicUrl = null;
-        startActivity(new Intent(this, PlayerActivity.class));
+        startActivity(new Intent(this, PlayerActivity.class).putExtra("explorer", true));
     }
 
 

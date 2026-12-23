@@ -159,6 +159,7 @@ final class FxLogic {
         List<Item> out = new ArrayList<Item>();
         for (Item it : all) {
             if (it.ts <= 0) continue;
+            c.setTimeZone(it.tz == Item.NO_TZ ? tz : it.zone());
             c.setTimeInMillis(it.ts);
             if (c.get(Calendar.DAY_OF_MONTH) == d && c.get(Calendar.MONTH) == m && c.get(Calendar.YEAR) < y) out.add(it);
         }
@@ -173,18 +174,37 @@ final class FxLogic {
         List<Item> out = new ArrayList<Item>();
         for (Item it : all) {
             if (it.ts <= 0) continue;
+            c.setTimeZone(it.tz == Item.NO_TZ ? tz : it.zone());
             c.setTimeInMillis(it.ts);
-            int cy = c.get(Calendar.YEAR);
-            if (cy >= y) continue;
-            // misma fecha de calendario en el año de la foto (el 29 de febrero cae el 28 si ese año no es bisiesto)
-            Calendar t = Calendar.getInstance(tz);
-            t.clear();
-            t.set(cy, today.get(Calendar.MONTH), 1);
-            t.set(Calendar.DAY_OF_MONTH, Math.min(today.get(Calendar.DAY_OF_MONTH), t.getActualMaximum(Calendar.DAY_OF_MONTH)));
-            long diff = Math.abs(c.getTimeInMillis() - t.getTimeInMillis()) / 86400000L;
-            if (diff <= 3 || diff >= 362) out.add(it);   // 362: por si la semana cruza el fin de año
+            int ay = nearYear(c, today, tz);
+            if (ay > 0 && ay < y) out.add(it);
         }
         return out;
+    }
+
+    /** Año en el que la fecha de hoy cae a tres días o menos de la foto (la semana puede cruzar el fin de año); 0 = ninguno. */
+    private static int nearYear(Calendar photo, Calendar today, TimeZone tz) {
+        int cy = photo.get(Calendar.YEAR);
+        Calendar p = Calendar.getInstance(tz), t = Calendar.getInstance(tz);
+        p.clear();
+        p.set(cy, photo.get(Calendar.MONTH), photo.get(Calendar.DAY_OF_MONTH), 12, 0);
+        for (int ay : new int[]{cy, cy - 1, cy + 1}) {
+            // el 29 de febrero cae el 28 si ese año no es bisiesto
+            t.clear();
+            t.set(ay, today.get(Calendar.MONTH), 1, 12, 0);
+            t.set(Calendar.DAY_OF_MONTH, Math.min(today.get(Calendar.DAY_OF_MONTH), t.getActualMaximum(Calendar.DAY_OF_MONTH)));
+            if (Math.round(Math.abs(p.getTimeInMillis() - t.getTimeInMillis()) / 86400000.0) <= 3) return ay;   // días de calendario
+        }
+        return 0;
+    }
+
+    /** El pase se cerró solo en «at»: ¿sigue valiendo el aviso? (12 horas; 0 = no se cerró). */
+    static boolean stillClosed(long at, long now) { return at > 0 && now >= at && now - at < 12 * 3600000L; }
+
+    /** Cuánto falta para dar por acabado un vídeo (ms): lo que queda y 15 s de margen, o lo que falte hasta el máximo elegido (0 = sin máximo). */
+    static long videoLeft(long dur, long pos, long seen, long max) {
+        long left = (dur > 0 ? Math.max(5000, dur - pos) : 5 * 60 * 1000L) + 15000L;
+        return max > 0 && (dur <= 0 || max < dur) ? Math.min(left, Math.max(0, max - seen)) : left;
     }
 
     /** Probabilidad del mosaico según el nivel: «poco» la mitad, «normal» como siempre, «mucho» el doble. Devuelve el divisor (una de cada N). */
@@ -282,7 +302,8 @@ final class FxLogic {
         Calendar a = Calendar.getInstance(tz), b = Calendar.getInstance(tz);
         a.setTimeInMillis(ts);
         b.setTimeInMillis(now);
-        return b.get(Calendar.YEAR) - a.get(Calendar.YEAR);
+        int near = nearYear(a, b, tz);        // «semana entera» a caballo de fin de año: cuenta el aniversario, no el año de la foto
+        return b.get(Calendar.YEAR) - (near > 0 ? near : a.get(Calendar.YEAR));
     }
 
     // ------------------------------------------------------------ orden inteligente
@@ -323,7 +344,7 @@ final class FxLogic {
     // ------------------------------------------------------------ búsqueda
     static final String[] MONTHS = {"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
             "septiembre", "octubre", "noviembre", "diciembre"};
-    private static final String[] STOP = {"de", "del", "en", "la", "el", "los", "las", "y", "a", "al", "fotos", "foto"};
+    private static final String[] STOP = {"de", "del", "en", "la", "el", "los", "las", "y", "a", "al", "fotos", "foto", "desde", "hasta", "entre"};
 
     /** Texto sin tildes y en minúsculas («Málaga» → «malaga»). */
     static String norm(String s) {
@@ -344,6 +365,7 @@ final class FxLogic {
     static final class Spec {
         int y0 = -1, y1 = -1;      // años en que empieza el tramo (-1: cualquiera)
         int sm, sd, em, ed;        // desde mes/día hasta mes/día
+        boolean abs;               // tramo entre dos fechas concretas, cada una con su año
         boolean easter;            // Semana Santa: del Domingo de Ramos al de Pascua
     }
 
@@ -374,6 +396,20 @@ final class FxLogic {
         java.util.regex.Pattern.compile("\\b" + MON + YOPT),                                                                 // 8 agosto 2025
         java.util.regex.Pattern.compile("\\b" + YR + "\\b")                                                                  // 9 2025
     };
+    private static final String DAYMON = "(?:el\\s+)?" + DAY + "\\s+(?:de\\s+)?" + MON + YOPT;
+    private static final String MONYR = MON + "\\s+(?:de\\s+|del\\s+)?" + YR;
+    /** Tramos escritos con las dos fechas: se miran antes que las sueltas (si empiezan en el mismo sitio, ganan). */
+    private static final java.util.regex.Pattern[] RANGE_PATS = {
+        java.util.regex.Pattern.compile("\\b(?:del\\s+)?" + DAYMON + TO + DAYMON),                                      // 0 del 28 de julio al 5 de agosto 2025
+        java.util.regex.Pattern.compile("\\bentre\\s+" + DAYMON + "\\s+y\\s+" + DAYMON),                             //   entre el 28 de julio y el 5 de agosto
+        java.util.regex.Pattern.compile("\\b" + MONYR + TO + MONYR + "\\b"),                                             // 2 diciembre 2025 a febrero 2026
+        java.util.regex.Pattern.compile("\\bentre\\s+" + MONYR + "\\s+y\\s+" + MONYR + "\\b"),                        //   entre junio 2024 y agosto 2025
+        java.util.regex.Pattern.compile("\\bentre\\s+(?:el\\s+)?" + DAY + "\\s+y\\s+(?:el\\s+)?" + DAY + "\\s+(?:de\\s+)?" + MON + YOPT),   // 4 entre el 10 y el 20 de agosto
+        java.util.regex.Pattern.compile("\\bentre\\s+" + MON + "\\s+y\\s+" + MON + YOPT),                               // 5 entre junio y agosto 2026
+        java.util.regex.Pattern.compile("\\bentre\\s+" + YR + "\\s+y\\s+" + YR + "\\b"),                               // 6 entre 2023 y 2025
+        java.util.regex.Pattern.compile("\\bdesde\\s+" + YR + "\\b(?!" + TO + YR + ")"),                                  // 7 desde 2023
+        java.util.regex.Pattern.compile("\\bhasta\\s+" + YR + "\\b")                                                       // 8 hasta 2020
+    };
     private static final java.util.regex.Pattern MON_FIND = java.util.regex.Pattern.compile("\\b" + MON);
 
     /** «agosto 2025», «junio-agosto 2026», «verano», «15/08/2025», «Málaga 2024», «Zahara» → fechas y palabras. */
@@ -384,12 +420,12 @@ final class FxLogic {
         while (true) {
             java.util.regex.Matcher best = null;
             int bi = -1;
-            for (int i = 0; i < DATE_PATS.length; i++) {
-                java.util.regex.Matcher m = DATE_PATS[i].matcher(s);
+            for (int i = -RANGE_PATS.length; i < DATE_PATS.length; i++) {
+                java.util.regex.Matcher m = (i < 0 ? RANGE_PATS[i + RANGE_PATS.length] : DATE_PATS[i]).matcher(s);
                 if (m.find() && (best == null || m.start() < best.start())) { best = m; bi = i; }
             }
             if (best == null) break;
-            addDates(q, bi, best);
+            if (bi < 0) addRange(q, bi + RANGE_PATS.length, best); else addDates(q, bi, best);
             if (dt.length() > 0) dt.append(' ');
             dt.append(s.substring(best.start(), best.end()));
             for (int i = best.start(); i < best.end(); i++) s.setCharAt(i, ' ');
@@ -412,14 +448,60 @@ final class FxLogic {
         return p;
     }
 
+    /** Tramo entre dos fechas con su año: puede durar más de un año. */
+    private static Spec abs(int y0, int m0, int d0, int y1, int m1, int d1) {
+        boolean ok = y0 * 10000 + m0 * 100 + d0 <= y1 * 10000 + m1 * 100 + d1;
+        Spec p = ok ? spec(y0, y1, m0, d0, m1, d1) : spec(y1, y0, m1, d1, m0, d0);
+        p.abs = true;
+        return p;
+    }
+
+    /** «10 al 20 de agosto»; si el primer día es mayor («28 al 3 de enero»), empieza en el mes anterior. El año es el del final. */
+    private static Spec days(int d0, int d1, int mo, int y) {
+        if (d0 <= d1) return spec(y, y, mo, d0, mo, d1);
+        int sy = y < 0 || mo > 0 ? y : y - 1;
+        return spec(sy, sy, (mo + 11) % 12, d0, mo, d1);
+    }
+
+    /** «junio-agosto 2026»; si cruza el fin de año («diciembre-febrero 2026»), el año es el del final. */
+    private static Spec months(int m0, int m1, int y) {
+        int sy = y < 0 || m0 <= m1 ? y : y - 1;
+        return spec(sy, sy, m0, 1, m1, 31);
+    }
+
+    private static void addRange(Query q, int kind, java.util.regex.Matcher m) {
+        switch (kind) {
+            case 0: case 1: {
+                int d0 = num(m.group(1)), m0 = monthOf(m.group(2)), y0 = num(m.group(3));
+                int d1 = num(m.group(4)), m1 = monthOf(m.group(5)), y1 = num(m.group(6));
+                boolean cross = m0 * 100 + d0 > m1 * 100 + d1;
+                if (y0 < 0 && y1 < 0) { q.dates.add(spec(-1, -1, m0, d0, m1, d1)); break; }
+                if (y0 < 0) y0 = cross ? y1 - 1 : y1;
+                if (y1 < 0) y1 = cross ? y0 + 1 : y0;
+                q.dates.add(abs(y0, m0, d0, y1, m1, d1));
+                break;
+            }
+            case 2: case 3: q.dates.add(monthsAbs(num(m.group(2)), monthOf(m.group(1)), num(m.group(4)), monthOf(m.group(3)))); break;
+            case 4: q.dates.add(days(num(m.group(1)), num(m.group(2)), monthOf(m.group(3)), num(m.group(4)))); break;
+            case 5: q.dates.add(months(monthOf(m.group(1)), monthOf(m.group(2)), num(m.group(3)))); break;
+            case 6: { int a = num(m.group(1)), b = num(m.group(2)); q.dates.add(spec(Math.min(a, b), Math.max(a, b), 0, 1, 11, 31)); break; }
+            case 7: q.dates.add(spec(num(m.group(1)), 9999, 0, 1, 11, 31)); break;
+            default: q.dates.add(spec(0, num(m.group(1)), 0, 1, 11, 31)); break;
+        }
+    }
+
+    private static Spec monthsAbs(int y0, int m0, int y1, int m1) {
+        return y0 * 12 + m0 <= y1 * 12 + m1 ? abs(y0, m0, 1, y1, m1, 31) : abs(y1, m1, 1, y0, m0, 31);
+    }
+
     private static void addDates(Query q, int kind, java.util.regex.Matcher m) {
         int y = (kind == 1 || kind == 2 || kind == 5 || kind == 9) ? -1 : num(m.group(m.groupCount()));
         switch (kind) {
-            case 0: { int mo = monthOf(m.group(3)); q.dates.add(spec(y, y, mo, num(m.group(1)), mo, num(m.group(2)))); break; }
+            case 0: { q.dates.add(days(num(m.group(1)), num(m.group(2)), monthOf(m.group(3)), y)); break; }
             case 1: { int mo = num(m.group(2)) - 1; q.dates.add(spec(num(m.group(3)), num(m.group(3)), mo, num(m.group(1)), mo, num(m.group(1)))); break; }
             case 2: { int mo = num(m.group(2)) - 1; q.dates.add(spec(num(m.group(1)), num(m.group(1)), mo, num(m.group(3)), mo, num(m.group(3)))); break; }
             case 3: { int mo = monthOf(m.group(2)); q.dates.add(spec(y, y, mo, num(m.group(1)), mo, num(m.group(1)))); break; }
-            case 4: q.dates.add(spec(y, y, monthOf(m.group(1)), 1, monthOf(m.group(2)), 31)); break;
+            case 4: q.dates.add(months(monthOf(m.group(1)), monthOf(m.group(2)), y)); break;
             case 5: {
                 int a = num(m.group(1)), b = num(m.group(2));
                 q.dates.add(spec(Math.min(a, b), Math.max(a, b), 0, 1, 11, 31));
@@ -471,6 +553,10 @@ final class FxLogic {
 
     /** ¿Cae el día (año, mes 0-11, día) dentro del tramo? */
     static boolean specMatches(Spec s, int y, int m, int d) {
+        if (s.abs) {
+            int k = y * 10000 + m * 100 + d;
+            return k >= s.y0 * 10000 + s.sm * 100 + s.sd && k <= s.y1 * 10000 + s.em * 100 + s.ed;
+        }
         if (s.easter) {
             if (!yearIn(s, y)) return false;
             int e = easterOrdinal(y);
@@ -685,6 +771,19 @@ final class FxLogic {
             }
         }
         return "";
+    }
+
+    /** ¿Hay alguna regla «archivo:» antes de la primera «cámara:» que encaja con esa cámara? */
+    static boolean fileRuleFirst(String cam, String rules) {
+        for (String line : (rules == null || rules.trim().length() == 0 ? DEFAULT_CREDIT_RULES : rules).split("\n")) {
+            line = line.trim();
+            if (line.startsWith("#")) continue;
+            java.util.regex.Matcher m = CREDIT_LINE.matcher(line);
+            if (!m.matches()) continue;
+            if (m.group(1).toLowerCase(Locale.ROOT).startsWith("a") || m.group(1).equalsIgnoreCase("file")) return true;
+            if (credit(cam, null, line).length() > 0) return false;
+        }
+        return false;
     }
 
     // ------------------------------------------------------------ calendario («Ir a la fecha»)

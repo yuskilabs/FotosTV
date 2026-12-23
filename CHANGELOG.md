@@ -3,6 +3,22 @@
 Todas las versiones de FotosTV, de la más reciente a la más antigua.
 El formato sigue la idea de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## 8.2
+Versión de arreglos: se corrigen los 59 fallos de la auditoría de la 8.1.1.
+- Pase y vídeo: en pausa o con la ficha abierta ya no se corta el vídeo ni entra otra foto por delante. «Sin repetir» no repite, «Al despertar: seguir» funciona también con orden al azar, y al volver atrás a un vídeo a medio bajar se ve sin esperar. Play siempre pone en marcha y Pausa siempre para.
+- Una foto ocultada no reaparece en los mosaicos, y «Ocultar» en la ficha actúa sobre la foto de la ficha. Las que oculta el dueño de un álbum compartido ya no se ven en el explorador de otro perfil. El pase del álbum «Ocultas» funciona.
+- Pase cerrado solo: el aviso caduca a las 12 horas y se quita en cuanto usas la app.
+- Explorador: al marcar favorita u ocultar en una búsqueda o un lugar, el mosaico no se cierra. El foco no salta. Mover un álbum y cancelar no cambia el orden. Al ocultar un álbum del pase los demás siguen saliendo.
+- Filtrar: «Todos» incluye también lo que llegue más adelante (por ejemplo, el año que viene). Cambiar el nombre de un álbum ya no rompe los filtros ni los álbumes virtuales.
+- Buscar: entiende «del 28 de julio al 5 de agosto», «diciembre 2025 a febrero 2026», «entre 2023 y 2025», «desde 2023» y «hasta 2020», y encuentra álbumes con una fecha en el nombre («Verano 2023»). El día de cada foto es el del lugar donde se hizo.
+- Recuerdos: en Año Nuevo, «Semana entera» ya no trae fotos de hace unos días.
+- Perfiles: borrar el perfil en uso o copiar de otra tele pide los códigos que haya. Si se olvida un código, se quita desde la web con el PIN, sea del perfil que sea. Cada perfil lleva su cuenta de fotos ya vistas y nuevas.
+- Web del móvil: si el PIN ha cambiado lo dice, en vez de descargar una copia falsa. Guardar desde una página abierta hace rato no deshace lo cambiado en la tele. El alta de varios álbumes va siempre al mismo perfil.
+- Copia de seguridad: incluye los álbumes elegidos para Projectivy y los perfiles aunque estén desactivados, y avisa de los perfiles que se van a borrar al importar.
+- Lugares: un corte de internet ya no deja fotos «sin ubicación» ni zonas «Sin nombre», y las que quedaron así se vuelven a mirar. El mapa y «Solo un lugar» muestran solo las fotos de tu perfil. Atrás ya no se queda atascado en el mapa vacío.
+- Cámaras: también se lee la de las fotos HEIC y Live Photos, y las que fallan se repiten. El autor respeta el orden de las reglas.
+- Invitado: al caducar borra también el lugar, la cámara y el autor, sin tocar las fotos que ya tenías en tus álbumes.
+
 ## 8.1.1
 - Inicio automático: si el pase se cierra solo (temporizador «Cerrar pase»), ya no vuelve a abrirse aunque Android reinicie la app; el aviso se guarda 12 horas o hasta que abras la app. El salvapantallas del sistema también se cierra al instante en ese caso.
 

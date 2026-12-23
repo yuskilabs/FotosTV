@@ -19,14 +19,14 @@ final class CamScan {
     /** retry: vuelve a leer también las fotos que quedaron apuntadas como «sin cámara» (por si fue un fallo de lectura). */
     static void start(Context ctx, boolean retry) {
         if (running) return;
-        Prefs.sp(ctx).edit().putBoolean("camScanOn", true).putBoolean("camRetry", retry).commit();
+        Prefs.meta(ctx).edit().putBoolean("camScanOn", true).putBoolean("camRetry", retry).commit();
         try { ctx.getApplicationContext().startService(new android.content.Intent(ctx.getApplicationContext(), CamScanService.class)); }
         catch (Throwable t) { Diag.e("leer cámaras", t); begin(ctx, null); }
     }
 
     /** Al arrancar la app: si la lectura estaba en marcha y el sistema mató el proceso, sigue. */
     static void resumeIfWanted(Context ctx) {
-        if (!running && Prefs.sp(ctx).getBoolean("camScanOn", false)) start(ctx);
+        if (!running && Prefs.meta(ctx).getBoolean("camScanOn", false)) start(ctx);
     }
 
     static synchronized void begin(Context ctx, final Runnable onEnd) {
@@ -35,9 +35,10 @@ final class CamScan {
         done = 0;
         total = 0;
         final Context c = ctx.getApplicationContext();
-        final boolean retry = Prefs.sp(c).getBoolean("camRetry", false);
+        final boolean retry = Prefs.meta(c).getBoolean("camRetry", false);
         new Thread(new Runnable() {
             public void run() {
+                int left = 0;
                 try {
                     GeoIndex g = GeoIndex.get(c);
                     HashMap<String, String> known = g.camMap();
@@ -52,27 +53,29 @@ final class CamScan {
                     total = todo.size();
                     lastTotal = total;
                     int fails = 0;
-                    for (Item it : todo) {
-                        if (!running) break;
-                        byte[] head;
-                        try {
-                            head = AlbumFetcher.get(it.url + "=d", 160 * 1024);
-                        } catch (java.io.IOException net) {           // sin red: no se apunta nada y se espera un poco
-                            if (++fails > 5) { Thread.sleep(30000); fails = 0; }
-                            done++;
-                            continue;
+                    for (int round = 0; round < 3 && !todo.isEmpty() && running; round++) {     // las que fallan por la red se repiten al final
+                        List<Item> again = new ArrayList<Item>();
+                        for (Item it : todo) {
+                            if (!running) break;
+                            try {
+                                g.putCam(it.key(), MetaFetcher.readCam(it));
+                                fails = 0;
+                                done++;
+                            } catch (java.io.IOException net) {           // sin red: no se apunta nada y se espera un poco
+                                again.add(it);
+                                if (++fails > 5) { Thread.sleep(30000); fails = 0; }
+                            }
                         }
-                        fails = 0;
-                        g.putCam(it.key(), MetaFetcher.camFromHead(head));
-                        done++;
+                        todo = again;
                     }
+                    left = todo.size();
                 } catch (Throwable t) {
                     Diag.e("leer cámaras", t);
                 } finally {
                     boolean wanted = running;        // false = la paró el usuario
-                    running = false;
+                    running = false;               // si han quedado fotos sin leer, se sigue la próxima vez que arranque la app
                     finishedAt = System.currentTimeMillis();
-                    if (wanted) Prefs.sp(c).edit().putBoolean("camScanOn", false).putBoolean("camRetry", false).commit();
+                    if (wanted && left == 0) Prefs.meta(c).edit().putBoolean("camScanOn", false).putBoolean("camRetry", false).commit();
                     if (onEnd != null) onEnd.run();
                 }
             }
@@ -80,5 +83,5 @@ final class CamScan {
     }
 
     static void stop() { running = false; }
-    static void stop(Context c) { running = false; Prefs.sp(c).edit().putBoolean("camScanOn", false).putBoolean("camRetry", false).commit(); }
+    static void stop(Context c) { running = false; Prefs.meta(c).edit().putBoolean("camScanOn", false).putBoolean("camRetry", false).commit(); }
 }

@@ -131,10 +131,26 @@ class GeoIndex extends SQLiteOpenHelper {
         getWritableDatabase().insertWithOnConflict("photos", null, v, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
+    /** Olvida las fotos apuntadas como «sin ubicación», para volver a mirarlas (todas, o solo las de esas claves). Devuelve cuántas. */
+    int forgetNoGps(java.util.Collection<String> keys) {
+        SQLiteDatabase db = getWritableDatabase();
+        if (keys == null) return db.delete("photos", "st=?", new String[]{"" + NO_GPS});
+        int n = 0;
+        db.beginTransaction();
+        try {
+            for (String k : keys) n += db.delete("photos", "k=? AND st=?", new String[]{k, "" + NO_GPS});
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+        return n;
+    }
+
+    /** Vuelve a dejar pendientes las zonas que se dieron por «Sin nombre». */
+    void retryNoName() { getWritableDatabase().execSQL("UPDATE photos SET place=NULL WHERE place='Sin nombre'"); }
+
     /** Casilla (0,01°) pendiente de ponerle nombre: {cell, lat, lon}. */
     String[] nextCell(HashSet<String> skip) {
         Cursor q = getReadableDatabase().rawQuery(
-                "SELECT cell, lat, lon FROM photos WHERE st=1 AND place IS NULL GROUP BY cell ORDER BY COUNT(*) DESC LIMIT 50", null);
+                "SELECT cell, lat, lon FROM photos WHERE st=1 AND place IS NULL GROUP BY cell ORDER BY COUNT(*) DESC", null);
         try {
             while (q.moveToNext()) if (!skip.contains(q.getString(0)))
                 return new String[]{q.getString(0), q.getString(1), q.getString(2)};
@@ -188,7 +204,7 @@ class GeoIndex extends SQLiteOpenHelper {
     /** Solo lo pendiente: fotos sin ubicación (se vuelven a mirar) y zonas sin nombre. No toca lo que ya está bien. */
     static void recheckPending(Context c) {
         try { MetaFetcher.forgetMissingGps(c); } catch (Throwable ignored) { }
-        get(c).getWritableDatabase().delete("photos", "st=?", new String[]{"" + NO_GPS});
+        get(c).retryNoName();
         Prefs.meta(c).edit().putBoolean("geoPause", false).apply();
         GeoService.start(c);
     }
@@ -288,33 +304,53 @@ class GeoIndex extends SQLiteOpenHelper {
         return n;
     }
 
-    /** Lugares con fotos: nombre → nº de fotos. */
-    HashMap<String, Integer> placeCounts() {
+    /** Lugares con fotos entre las de esas claves: nombre → nº de fotos. */
+    HashMap<String, Integer> placeCounts(java.util.Set<String> keys) {
         HashMap<String, Integer> m = new HashMap<String, Integer>();
-        Cursor q = getReadableDatabase().rawQuery("SELECT place, COUNT(*) FROM photos WHERE place IS NOT NULL GROUP BY place", null);
-        try { while (q.moveToNext()) m.put(q.getString(0), q.getInt(1)); } finally { q.close(); }
+        for (String[] r : rowsOf(keys)) if (r[3] != null) { Integer o = m.get(r[3]); m.put(r[3], o == null ? 1 : o + 1); }
         return m;
     }
 
+    // el índice es común a todos los perfiles: el estado cuenta solo las fotos de los álbumes del que está en uso
+    private static HashSet<String> mine = new HashSet<String>();
+    private static String mineOf = "";
+    private static long mineAt;
+    private static volatile String lastAction = "";
+
+    private static synchronized HashSet<String> myKeys(Context c) {
+        StringBuilder sb = new StringBuilder().append(Prefs.profile(c)).append('|').append(total);
+        for (Prefs.Album a : Prefs.albumsAll(c)) sb.append(a.url).append('\n');
+        String id = sb.toString();
+        long now = System.currentTimeMillis();
+        if (!id.equals(mineOf) || now - mineAt > 5 * 60 * 1000L) {
+            mine = new HashSet<String>(allItems(c, null).keySet());
+            mineOf = id;
+            mineAt = now;
+        }
+        return mine;
+    }
+
+    /** Resumen para Ajustes. Lee la base de datos: fuera del hilo de pantalla. */
     static String status(Context c) {
-        GeoIndex g = get(c);
-        int done = g.count("");
-        int tot = Math.max(total, done);
-        int named = g.count(" WHERE place IS NOT NULL");
-        int noName = g.count(" WHERE st=1 AND place IS NULL");
+        HashSet<String> keys = myKeys(c);
+        int tot = keys.size(), done = 0, named = 0, noName = 0;
+        Cursor q = get(c).getReadableDatabase().rawQuery("SELECT k, st, place IS NULL FROM photos", null);
+        try {
+            while (q.moveToNext()) {
+                if (!keys.contains(q.getString(0))) continue;
+                done++;
+                if (q.getInt(2) == 0) named++; else if (q.getInt(1) == GPS) noName++;
+            }
+        } finally { q.close(); }
+        lastAction = done < tot ? "pausar" : noName > 0 ? "reintentar nombres" : "";
         if (paused(c)) return "Ubicaciones en pausa: " + done + " de " + tot + " fotos revisadas";
         if (done >= tot && noName == 0) return "Ubicaciones al día: " + named + " fotos con lugar";
         if (done >= tot) return "Ubicaciones: " + named + " fotos con lugar · " + noName + " sin nombre todavía";
         return "Ubicaciones: " + done + " de " + tot + " fotos revisadas" + (noName > 0 ? " · " + noName + " pendientes de nombre" : "");
     }
 
-    /** Qué hace OK sobre el estado: «reanudar», «pausar» (solo si está trabajando de verdad), «reintentar nombres» o nada. */
-    static String action(Context c) {
-        if (paused(c)) return "reanudar";
-        int done = get(c).count("");
-        if (done < Math.max(total, done)) return "pausar";
-        return get(c).count(" WHERE st=1 AND place IS NULL") > 0 ? "reintentar nombres" : "";
-    }
+    /** Qué hace OK sobre el estado (según el último resumen): «reanudar», «pausar», «reintentar nombres» o nada. */
+    static String action(Context c) { return paused(c) ? "reanudar" : lastAction; }
 
     /** OK sobre el estado. */
     static void toggle(Context c) {
@@ -330,6 +366,7 @@ class GeoIndex extends SQLiteOpenHelper {
         SharedPreferences m = Prefs.meta(c);
         for (String k : new ArrayList<String>(m.getAll().keySet())) if (k.startsWith("p8_") && k.endsWith("_t")) e.remove(k.substring(0, k.length() - 2)).remove(k);
         e.putBoolean("geoPause", false).commit();
+        try { get(c).retryNoName(); } catch (Throwable ignored) { }
         GeoService.start(c);
     }
 
@@ -337,17 +374,6 @@ class GeoIndex extends SQLiteOpenHelper {
     double[] gpsOf(String k) {
         Cursor q = getReadableDatabase().rawQuery("SELECT lat, lon FROM photos WHERE k=? AND st=1", new String[]{k});
         try { return q.moveToFirst() ? new double[]{q.getDouble(0), q.getDouble(1)} : null; } finally { q.close(); }
-    }
-
-    /** Rectángulo {minLat, maxLat, minLon, maxLon} que cubre las fotos de un lugar (o región); null si no hay. */
-    double[] bbox(String want, boolean region) {
-        Cursor q = region
-                ? getReadableDatabase().rawQuery("SELECT MIN(lat), MAX(lat), MIN(lon), MAX(lon), COUNT(*) FROM photos WHERE place=? OR place LIKE ?", new String[]{want, "%, " + want})
-                : getReadableDatabase().rawQuery("SELECT MIN(lat), MAX(lat), MIN(lon), MAX(lon), COUNT(*) FROM photos WHERE place=?", new String[]{want});
-        try {
-            if (q.moveToFirst() && q.getInt(4) > 0) return new double[]{q.getDouble(0), q.getDouble(1), q.getDouble(2), q.getDouble(3)};
-            return null;
-        } finally { q.close(); }
     }
 
     /** Fotos con ubicación de un conjunto de claves: {k, lat, lon, place (o null), cell}. */
@@ -358,14 +384,6 @@ class GeoIndex extends SQLiteOpenHelper {
             while (q.moveToNext()) if (scope.contains(q.getString(0)))
                 l.add(new String[]{q.getString(0), q.getString(1), q.getString(2), q.getString(3), q.getString(4)});
         } finally { q.close(); }
-        return l;
-    }
-
-    /** Puntos del mapa de calor: {lat, lon, nº de fotos} por casilla de 0,01°. */
-    List<double[]> heat() {
-        List<double[]> l = new ArrayList<double[]>();
-        Cursor q = getReadableDatabase().rawQuery("SELECT AVG(lat), AVG(lon), COUNT(*) FROM photos WHERE st=1 GROUP BY cell", null);
-        try { while (q.moveToNext()) l.add(new double[]{q.getDouble(0), q.getDouble(1), q.getInt(2)}); } finally { q.close(); }
         return l;
     }
 

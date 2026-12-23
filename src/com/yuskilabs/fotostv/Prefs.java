@@ -101,11 +101,28 @@ class Prefs {
         else meta(c).edit().putString("fx_pcode_" + id, codeHash(id, code)).commit();
     }
 
+    /** Huella del código (o ""): solo para saber si ha cambiado al importar una copia. */
+    static String codeMark(Context c, int id) { return meta(c).getString("fx_pcode_" + id, ""); }
+
+    /**
+     * Tras importar una copia: si el perfil en que se estaba ya no existe o ahora lleva un código que no se ha tecleado,
+     * se pasa a uno sin código («Familia» si se puede).
+     */
+    static void leaveIfLocked(Context c, int was, String mark) {
+        int now = profile(c);
+        String m = codeMark(c, now);
+        if (m.length() == 0 || (now == was && m.equals(mark))) return;
+        for (String[] p : profiles(c)) {
+            int id = Integer.parseInt(p[0]);
+            if (!hasCode(c, id)) { setProfile(c, id); return; }
+        }
+    }
+
     // ---- copiar los ajustes (no los álbumes) de un perfil a otro ----
     private static final String[] SETTING_KEYS = {"interval", "fit", "order", "albumMode", "resume", "video", "sound", "clock",
         "showAlbum", "showDate", "showPlace", "thumbMB", "videoMB", "musicMode", "musicRadio", "musicFolder", "musicVol", "musicDream",
         "albumSort", "albumCols", "photoCols", "photoShape", "photoFmt", "vq", "idleMin", "autoStopMin",
-        "pv_all", "pv_fit", "pv_vert", "pv_videos"};
+        "pv_fit", "pv_vert", "pv_videos"};
 
     private static boolean isSetting(String k) {
         if (SHARE_MARK.equals(k)) return false;     // qué álbumes compartidos se ven en el pase es de cada perfil
@@ -172,8 +189,16 @@ class Prefs {
         c.getSharedPreferences("cfgx_" + id, Context.MODE_PRIVATE).edit().clear().commit();
         clearProfileLook(c, id);
         setCode(c, id, null);
+        forgetTrail(c, id);
         forgetShares(c, id);
         if (meta(c).getInt("profileId", 0) == id) setProfile(c, 0);
+    }
+
+    /** Al borrar un perfil: lo que se guardaba aparte de él (fotos vistas, última foto y fotos conocidas de cada álbum). */
+    private static void forgetTrail(Context c, int id) {
+        SharedPreferences.Editor e = meta(c).edit().remove("seen_" + id).remove("last_" + id);
+        for (String k : new ArrayList<String>(meta(c).getAll().keySet())) if (k.startsWith("kn_" + id + "_")) e.remove(k);
+        e.commit();
     }
 
     /** Al borrar un perfil: ya no comparte nada y los demás dejan de compartirle. */
@@ -230,7 +255,7 @@ class Prefs {
     /** Para la copia de seguridad: la lista de perfiles con su nombre e icono, y los iconos propios en base64. */
     static org.json.JSONObject exportProfiles(Context c) throws org.json.JSONException {
         org.json.JSONObject pr = new org.json.JSONObject();
-        pr.put("on", true).put("next", meta(c).getInt("prof_next", 1));
+        pr.put("on", profilesOn(c)).put("next", meta(c).getInt("prof_next", 1));
         JSONArray l = new JSONArray();
         for (String[] p : profiles(c)) {
             int id = Integer.parseInt(p[0]);
@@ -295,11 +320,12 @@ class Prefs {
                 c.getSharedPreferences("cfgx_" + id, Context.MODE_PRIVATE).edit().clear().commit();
                 clearProfileLook(c, id);
                 setCode(c, id, null);
+                forgetTrail(c, id);
                 meta(c).edit().remove("fx_share_" + id).commit();
             }
         }
         saveProfiles(c, keep);
-        meta(c).edit().putBoolean("fx_profiles", true).putInt("prof_next", Math.max(meta(c).getInt("prof_next", 1), pr.optInt("next", 1))).commit();
+        meta(c).edit().putBoolean("fx_profiles", pr.optBoolean("on", true)).putInt("prof_next", Math.max(meta(c).getInt("prof_next", 1), pr.optInt("next", 1))).commit();
     }
 
     static SharedPreferences meta(Context c) {
@@ -498,6 +524,51 @@ class Prefs {
         sp(c).edit().putString("albums", a.toString()).remove("url").apply();
     }
 
+    /** Título guardado de un álbum (sin leer la lista de fotos); "" si no se conoce. */
+    private static String cacheTitle(Context c, String url) {
+        try {
+            migrate(c);
+            java.io.File f = cacheFile(c, url);
+            if (!f.exists()) return "";
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(new java.io.FileInputStream(f), "UTF-8"));
+            try { String line = r.readLine(); return line == null ? "" : new JSONObject(line).optString("title", ""); } finally { r.close(); }
+        } catch (Exception e) { return ""; }
+    }
+
+    /**
+     * Un álbum ha pasado a llamarse de otra forma: el filtro del pase y los álbumes virtuales (que lo apuntan por el nombre)
+     * se ponen al día, en todos los perfiles que lo ven.
+     */
+    static void albumRenamed(Context c, String url, String old, String nw) {
+        if (old == null || nw == null || old.length() == 0 || nw.length() == 0 || old.equals(nw)) return;
+        Integer before = forced.get();
+        try {
+            for (String[] p : new ArrayList<String[]>(profiles(c))) {
+                forceProfile(Integer.parseInt(p[0]));
+                String pf = Extras.str(c, Extras.PASE_FILTER, "");
+                List<String[]> va = Extras.virtualAlbums(c);
+                boolean uses = FilterData.has(pf, old);
+                for (String[] x : va) if (FilterData.has(x[1], old) || x[1].startsWith("\u0002" + old + "\u0002")) uses = true;
+                if (!uses) continue;
+                boolean mine = false, both = false;       // both: otro álbum se sigue llamando como antes
+                for (Album a : albumsAll(c)) {
+                    if (a.url.equals(url)) mine = true;
+                    else if (old.equals(a.name.length() > 0 ? a.name : cacheTitle(c, a.url))) both = true;
+                }
+                if (!mine) continue;
+                String nf = FilterData.renameAlbum(pf, old, nw, both);
+                if (!nf.equals(pf)) sp(c).edit().putString(Extras.PASE_FILTER, nf).commit();
+                boolean ch = false;
+                for (String[] x : va) {
+                    String q = FilterData.renameAlbum(x[1], old, nw, both);
+                    if (!q.equals(x[1])) { x[1] = q; ch = true; }
+                }
+                if (ch) Extras.saveVirtualAlbums(c, va);
+            }
+        } catch (Exception e) { Diag.e("renombrar en filtros", e); }
+        finally { forceProfile(before); }
+    }
+
     /** Álbumes que hay que mostrar según el modo elegido. */
     static List<Album> activeAlbums(Context c) {
         boolean all = "all".equals(albumMode(c));
@@ -550,14 +621,17 @@ class Prefs {
     static void clearHidden(Context c) { sp(c).edit().remove("hidden").apply(); }
 
     // ---- fotos ya vistas en la vuelta actual (modo aleatorio) ----
+    /** Clave de «meta» propia del perfil en uso («Familia» conserva la de siempre). */
+    static String own(Context c, String k) { int id = profile(c); return id == 0 ? k : k + "_" + id; }
+
     static java.util.Set<String> seen(Context c) {
-        return new java.util.HashSet<String>(meta(c).getStringSet("seen", new java.util.HashSet<String>()));
+        return new java.util.HashSet<String>(meta(c).getStringSet(own(c, "seen"), new java.util.HashSet<String>()));
     }
     static void saveSeen(Context c, java.util.Set<String> s) {
-        meta(c).edit().putStringSet("seen", new java.util.HashSet<String>(s)).apply();
+        meta(c).edit().putStringSet(own(c, "seen"), new java.util.HashSet<String>(s)).apply();
     }
-    static String lastShown(Context c) { return meta(c).getString("last", ""); }
-    static void setLastShown(Context c, String key) { meta(c).edit().putString("last", key).apply(); }
+    static String lastShown(Context c) { return meta(c).getString(own(c, "last"), ""); }
+    static void setLastShown(Context c, String key) { meta(c).edit().putString(own(c, "last"), key).apply(); }
 
     // ---- caché de contenido de cada álbum ----
     // ---- caché de álbumes: un archivo por álbum (antes, todo en un único texto gigante dentro de los ajustes,
@@ -651,7 +725,19 @@ class Prefs {
                 AlbumFetcher.AlbumData old = albumCache(c, url);
                 if (old != null && old.items.size() > d.items.size()) return;
             }
+            String was = cacheTitle(c, url);
             synchronized (Prefs.class) { writeCache(c, url, d.title, d.key, d.items); }
+            if (was.length() > 0 && d.title.length() > 0 && !was.equals(d.title)) {     // ha cambiado de nombre en Google Fotos
+                boolean own = false;
+                Integer before = forced.get();
+                try {
+                    for (String[] p : new ArrayList<String[]>(profiles(c))) {
+                        forceProfile(Integer.parseInt(p[0]));
+                        for (Album a : albums(c)) if (a.url.equals(url) && a.name.length() > 0) own = true;   // aquí tiene nombre propio
+                    }
+                } finally { forceProfile(before); }
+                if (!own) albumRenamed(c, url, was, d.title);
+            }
         } catch (Exception ignored) { }
     }
 
