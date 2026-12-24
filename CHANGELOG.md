@@ -3,6 +3,9 @@
 Todas las versiones de FotosTV, de la más reciente a la más antigua.
 El formato sigue la idea de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## 9.1.1
+- Pantalla principal: el borde blanco del álbum seleccionado ya no se corta en los extremos de la tira al volver al primero o llegar al último.
+
 ## 9.1
 - «Viajes» ya no junta las fotos de cada día: solo salen las hechas lejos de casa. La casa se deduce de tus fotos (la zona donde haces fotos en más meses distintos) y se puede cambiar con el botón «Casa».
 - El botón «A más de» elige desde qué distancia de casa cuenta como viaje: 15, 30, 50 o 100 km (30 al empezar). Pasar por casa y salir a otro sitio cuenta como otro viaje.

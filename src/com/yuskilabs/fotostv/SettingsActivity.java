@@ -137,15 +137,24 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         at.setTypeface(Ui.BLACK);
         at.setPadding(dp(44), 0, dp(44), dp(2));
         col.addView(at);
-        HorizontalScrollView hs = new HorizontalScrollView(this);
+        HorizontalScrollView hs = new HorizontalScrollView(this) {
+            /** Deja el margen de la pantalla a los lados de la portada seleccionada, para que no se corte su borde. */
+            protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) {
+                android.graphics.Rect m = new android.graphics.Rect(r);
+                m.inset(-dp(44), 0);
+                return super.computeScrollDeltaToGetChildRectOnScreen(m);
+            }
+        };
         hs.setHorizontalScrollBarEnabled(false);
         hs.setFocusable(false);
         hs.setClipToPadding(false);
         hs.setClipChildren(false);
-        hs.setPadding(dp(44), dp(8), dp(44), dp(8));
+        hs.setPadding(0, dp(8), 0, dp(8));
         strip = new LinearLayout(this);
         strip.setOrientation(LinearLayout.HORIZONTAL);
         strip.setClipChildren(false);
+        strip.setClipToPadding(false);
+        strip.setPadding(dp(44), 0, dp(30), 0);              // 30 + los 14 de separación de la última portada
         hs.addView(strip, new ViewGroup.LayoutParams(-2, -1));
         col.addView(hs, new LinearLayout.LayoutParams(-1, dp(CARD_H + 16)));
 

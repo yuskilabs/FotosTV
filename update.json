@@ -1,6 +1,6 @@
 {
-  "version": "9.1",
+  "version": "9.1.1",
   "apk": "https://raw.githubusercontent.com/yuskilabs/fotostv/main/dist/FotosTV.apk",
   "size": 1194915,
-  "notes": "- «Viajes» ya no junta las fotos de cada día: solo salen las hechas lejos de casa. La casa se deduce de tus fotos (la zona donde haces fotos en más meses distintos) y se puede cambiar con el botón «Casa».\n- El botón «A más de» elige desde qué distancia de casa cuenta como viaje: 15, 30, 50 o 100 km (30 al empezar). Pasar por casa y salir a otro sitio cuenta como otro viaje.\n- «Viajes» pasa de la pantalla principal a Ajustes › Explorador, junto a «Estadísticas», y ya no hay que activarlo."
+  "notes": "- Pantalla principal: el borde blanco del álbum seleccionado ya no se corta en los extremos de la tira al volver al primero o llegar al último."
 }
