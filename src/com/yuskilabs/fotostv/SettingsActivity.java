@@ -3,21 +3,18 @@ package com.yuskilabs.fotostv;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.view.Gravity;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.StyleSpan;
 import android.widget.ImageView;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -31,34 +28,13 @@ import java.util.Collections;
 import java.util.List;
 
 public class SettingsActivity extends Activity implements WebConfigServer.Listener {
-    private TextView geoView;
-    private final Runnable geoTick = new Runnable() {
-        public void run() {
-            if (geoView == null) return;
-            new Thread(new Runnable() {
-                public void run() {
-                    final String st;
-                    String x;
-                    try { x = GeoIndex.status(SettingsActivity.this); } catch (Throwable e) { x = ""; }
-                    boolean none = Prefs.albumsAll(SettingsActivity.this).isEmpty();   // un perfil sin álbumes: nada que resumir
-                    st = none ? "" : x;
-                    final boolean empty = none;
-                    h.post(new Runnable() { public void run() { if (geoView != null) {
-                        String ac = GeoIndex.action(SettingsActivity.this);
-                        geoView.setText(empty ? "" : st + (ac.length() > 0 ? "  [OK: " + ac + "]" : ""));
-                        geoView.setVisibility(empty ? View.GONE : View.VISIBLE);
-                    } } });
-                }
-            }).start();
-            h.postDelayed(this, 4000);
-        }
-    };
-    private TextView webInfo, pinInfo, status, verInfo, msgView;
-    private ImageView qrView;
-    private LinearLayout zoneQr, zoneGuest;
+    private TextView qrInfo, verInfo, msgView, eyebrow, title, subtitle;
+    private ImageView bgA, bgB;                // dos capas para pasar de un fondo a otro con fundido
+    private LinearLayout strip;
+    private View qrBar, updBtn, firstTop;
+    private Button paseBtn;
     private boolean askedStorage;
     private String webUrl;   // dirección de la web de ajustes (sin PIN), o null si aún no está lista
-    private Button cacheBtn;
     private boolean updating;
     private WebConfigServer server;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -73,394 +49,297 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
             if (!found) { l.add(new Prefs.Album(extra.trim(), "", true)); Prefs.saveAlbums(this, l); }
         }
 
-        // fondo con degradado. Arriba: logo + tarjeta del móvil. Abajo: botones | tus álbumes (misma altura)
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(44), dp(24), dp(44), dp(6));
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF0A1424, 0xFF14305A}));
+        // fondo a pantalla completa (recuerdo, paisaje o foto propia), oscurecido a la izquierda, arriba y abajo para leer encima
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Ui.BASE);
         root.setClipChildren(false);
+        bgA = bgLayer(root);
+        bgB = bgLayer(root);
+        shade(root, GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xE6080A18, 0x99080A18, 0x14080A18, 0x00080A18}, -1, Gravity.TOP);
+        shade(root, GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xF2080A18, 0xD9080A18, 0x66080A18, 0x00080A18}, dp(330), Gravity.BOTTOM);
+        shade(root, GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x80080A18, 0x00080A18}, dp(110), Gravity.TOP);
 
-        LinearLayout row1 = new LinearLayout(this);
-        row1.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.VERTICAL);
-        // el logo ocupa todo el alto que deja libre la frase de abajo: la altura de la fila la marca la caja de la derecha
-        ImageView logo = new ImageView(this) {
-            @Override protected void onMeasure(int w, int h) {
-                if (View.MeasureSpec.getMode(h) == View.MeasureSpec.EXACTLY) super.onMeasure(w, h);
-                else setMeasuredDimension(0, 0);   // no empuja la altura de la fila
-            }
-        };
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(0, dp(26), 0, dp(12));
+        col.setClipChildren(false);
+        col.setClipToPadding(false);
+        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+
+        // arriba: logo a la izquierda; Buscar, Invitado, Ajustes y perfil a la derecha
+        LinearLayout top = rowBox(Gravity.CENTER_VERTICAL);
+        ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo_full);
         logo.setAdjustViewBounds(true);
-        logo.setScaleType(ImageView.ScaleType.FIT_START);
-        top.addView(logo, new LinearLayout.LayoutParams(-2, 0, 1f));
-        // barra de búsqueda discreta (solo con «Buscar» activado en Ajustes); se llega subiendo con el mando
-        if (Extras.on(this, Extras.SEARCH)) {
-            // no es un campo de texto de verdad (así ningún mando se queda «atrapado» dentro): al pulsar OK abre la búsqueda con el teclado
-            LinearLayout bar = new LinearLayout(this);
-            bar.setOrientation(LinearLayout.HORIZONTAL);
-            bar.setGravity(Gravity.CENTER_VERTICAL);
-            bar.setFocusable(true);
-            bar.setClickable(true);
-            bar.setPadding(dp(14), dp(4), dp(14), dp(4));
-            ImageView lens = new ImageView(this);
-            lens.setImageResource(R.drawable.ic_search);
-            lens.setAlpha(0.7f);
-            bar.addView(lens, new LinearLayout.LayoutParams(dp(16), dp(16)));
-            TextView hintTx = text("Buscar lugar, álbum, autor o fecha…", 14, 0xFF8FA6C0);
-            hintTx.setSingleLine(true);
-            hintTx.setPadding(dp(10), 0, 0, 0);
-            bar.addView(hintTx, new LinearLayout.LayoutParams(0, -2, 1f));
-            GradientDrawable sOff = new GradientDrawable();
-            sOff.setColor(0x26FFFFFF);
-            sOff.setCornerRadius(dp(18));
-            sOff.setStroke(dp(1), 0x33FFFFFF);
-            GradientDrawable sOn = new GradientDrawable();
-            sOn.setColor(0x33FFFFFF);
-            sOn.setCornerRadius(dp(18));
-            sOn.setStroke(dp(2), 0xFF3D8BFD);
-            StateListDrawable sBg = new StateListDrawable();
-            sBg.addState(new int[]{android.R.attr.state_focused}, sOn);
-            sBg.addState(new int[]{}, sOff);
-            bar.setBackground(sBg);
-            bar.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    startActivity(new Intent(SettingsActivity.this, SearchActivity.class).putExtra("kbd", true));
-                }
-            });
-            searchBar = bar;
-            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(36));
-            sp.setMargins(0, dp(6), 0, 0);
-            top.addView(searchBar, sp);
+        top.addView(logo, new LinearLayout.LayoutParams(-2, dp(48)));
+        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        List<View> tops = new ArrayList<View>();
+        if (Extras.on(this, Extras.SEARCH)) tops.add(pill("Buscar", R.drawable.ic_search, true, new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, SearchActivity.class).putExtra("kbd", true)); }
+        }));
+        tops.add(pill("Invitado", R.drawable.ic_guest, true, new View.OnClickListener() {
+            public void onClick(View v) { guestDialog(); }
+        }));
+        tops.add(pill("Ajustes", R.drawable.ic_settings, true, new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, AjustesActivity.class)); }
+        }));
+        if (Prefs.profilesOn(this)) tops.add(profilePill());
+        for (View v : tops) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(40));
+            p.setMargins(dp(10), 0, 0, 0);
+            top.addView(v, p);
         }
-        LinearLayout vrow = new LinearLayout(this);
-        vrow.setOrientation(LinearLayout.HORIZONTAL);
-        vrow.setBaselineAligned(true);
-        vrow.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        col.addView(top, new LinearLayout.LayoutParams(-1, -2));
+        col.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+
+        // qué se está viendo de fondo (o el saludo)
+        eyebrow = text("", 14, 0xFFFFC7AE);
+        eyebrow.setTypeface(Ui.BLACK);
+        title = text("", 40, Color.WHITE);
+        title.setTypeface(Ui.BLACK);
+        title.setLetterSpacing(-0.015f);
+        title.setIncludeFontPadding(false);
+        subtitle = text("", 16, 0xFFDBE2EF);
+        for (TextView t : new TextView[]{eyebrow, title, subtitle}) {
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setPadding(dp(44), dp(2), dp(200), dp(2));
+            col.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        // botones de uso diario
+        LinearLayout acts = rowBox(Gravity.CENTER_VERTICAL);
+        List<View> main = new ArrayList<View>();
+        paseBtn = pill("Ver pase", R.drawable.ic_play, false, new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, PreviewActivity.class)); }
+        });
+        main.add(paseBtn);
+        main.add(pill("Álbumes", R.drawable.ic_albums, false, new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, BrowserActivity.class)); }
+        }));
+        main.add(pill("Filtrar", R.drawable.ic_tune, false, new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, FilterActivity.class)); }
+        }));
+        main.add(pill("Lugares", R.drawable.ic_place, false, new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, PlacesActivity.class)); }
+        }));
+        if (Extras.on(this, Extras.TRIPS)) main.add(pill("Viajes", R.drawable.ic_flight, false, new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, TripsActivity.class)); }
+        }));
+        for (View v : main) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(46));
+            p.setMargins(0, 0, dp(12), 0);
+            acts.addView(v, p);
+        }
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
+        ap.setMargins(0, dp(14), 0, dp(18));
+        col.addView(acts, ap);
+
+        // tira de álbumes
+        TextView at = text("Tus álbumes", 16, Color.WHITE);
+        at.setTypeface(Ui.BLACK);
+        at.setPadding(dp(44), 0, dp(44), dp(2));
+        col.addView(at);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setFocusable(false);
+        hs.setClipToPadding(false);
+        hs.setClipChildren(false);
+        hs.setPadding(dp(44), dp(8), dp(44), dp(8));
+        strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.HORIZONTAL);
+        strip.setClipChildren(false);
+        hs.addView(strip, new ViewGroup.LayoutParams(-2, -1));
+        col.addView(hs, new LinearLayout.LayoutParams(-1, dp(CARD_H + 16)));
+
+        // abajo: dirección y PIN (OK enseña el código QR), aviso en marcha y versión
+        LinearLayout foot = rowBox(Gravity.CENTER_VERTICAL);
+        foot.setPadding(dp(34), 0, dp(44), 0);
+        qrInfo = footPill("Configurar desde el móvil", R.drawable.ic_cast, new View.OnClickListener() {
+            public void onClick(View v) { qrDialog(); }
+        });
+        qrBar = qrInfo;
+        foot.addView(qrInfo, new LinearLayout.LayoutParams(-2, dp(30)));
+        msgView = text("", 13, Color.WHITE);
+        msgView.setSingleLine(true);
+        msgView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        msgView.setPadding(dp(14), 0, dp(14), 0);
+        msgView.setVisibility(View.INVISIBLE);
+        foot.addView(msgView, new LinearLayout.LayoutParams(0, -2, 1f));
+        updBtn = footPill("", R.drawable.ic_download, new View.OnClickListener() {
+            public void onClick(View v) { updateFlow(); }
+        });
+        updBtn.setVisibility(View.GONE);
+        LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-2, dp(30));
+        up.setMargins(0, 0, dp(12), 0);
+        foot.addView(updBtn, up);
         ImageView yl = new ImageView(this);
         yl.setImageResource(R.drawable.yuski_h);
         yl.setAdjustViewBounds(true);
-        // la línea base de las letras del logo está al 66,2 % de su altura: Android alinea con la de «Versión»
-        yl.setBaselineAlignBottom(false);
-        yl.setBaseline(Math.round(dp(18) * 0.662f));
-        vrow.addView(yl, new LinearLayout.LayoutParams(-2, dp(18)));
-        View bar = new View(this);
-        bar.setBackgroundColor(0xFF6B7F96);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(1) + 1, dp(16));
-        bp.setMargins(dp(10), 0, dp(10), 0);
-        vrow.addView(bar, bp);
-        verInfo = text("Versión " + Updater.installed(this), 13, 0xFF7C93AD);
-        verInfo.setIncludeFontPadding(false);
-        verInfo.setPadding(0, 0, 0, 0);
-        vrow.addView(verInfo, new LinearLayout.LayoutParams(-2, -2));
-        LinearLayout.LayoutParams topP = new LinearLayout.LayoutParams(0, -1, 0.50f);
-        topP.setMargins(0, 0, dp(7), 0);
-        row1.addView(top, topP);
+        yl.setAlpha(0.85f);
+        foot.addView(yl, new LinearLayout.LayoutParams(-2, dp(16)));
+        verInfo = text("Versión " + Updater.installed(this), 12, 0xFF9AA5BD);
+        verInfo.setPadding(dp(10), 0, 0, 0);
+        foot.addView(verInfo);
+        LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, dp(34));
+        fp.setMargins(0, dp(6), 0, 0);
+        col.addView(foot, fp);
 
-        // arriba a la derecha, dos zonas separadas: el QR de la configuración (OK lo agranda) y el botón «Invitado»
-        zoneQr = zone();
-        zoneQr.setOrientation(LinearLayout.HORIZONTAL);
-        zoneQr.setGravity(Gravity.CENTER_VERTICAL);
-        zoneQr.setPadding(dp(16), dp(8), dp(10), dp(8));
-        LinearLayout c1l = new LinearLayout(this);
-        c1l.setOrientation(LinearLayout.VERTICAL);
-        c1l.setGravity(Gravity.CENTER_VERTICAL);
-        TextView c1t = cardTitle("Configúralo desde el móvil");
-        c1t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        c1t.setPadding(0, 0, 0, dp(2));
-        c1l.addView(c1t);
-        pinInfo = text("", 20, Color.WHITE);
-        pinInfo.setTypeface(Ui.BLACK);
-        pinInfo.setPadding(0, dp(1), 0, dp(1));
-        c1l.addView(pinInfo);
-        webInfo = text("", 14, 0xFF7CC4FF);
-        webInfo.setTypeface(Ui.BLACK);
-        webInfo.setPadding(0, dp(1), 0, dp(1));
-        c1l.addView(webInfo);
-        zoneQr.addView(c1l, new LinearLayout.LayoutParams(0, -2, 1f));
-        qrView = new ImageView(this);
-        qrView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        qrView.setVisibility(View.GONE);
-        LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(dp(84), dp(84));
-        qp.setMargins(dp(12), 0, 0, 0);
-        zoneQr.addView(qrView, qp);
-        zoneQr.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { qrDialog(); }
-        });
+        // recorrido del mando: arriba ↔ botones ↔ tira de álbumes ↔ móvil (no se deja a la geometría)
+        for (View v : tops) v.setId(View.generateViewId());
+        for (View v : main) v.setId(View.generateViewId());
+        qrBar.setId(View.generateViewId());
+        updBtn.setId(View.generateViewId());
+        firstTop = tops.get(0);
+        for (int i = 0; i < tops.size(); i++) {
+            View v = tops.get(i);
+            v.setNextFocusDownId(paseBtn.getId());
+            v.setNextFocusUpId(v.getId());
+            v.setNextFocusLeftId(tops.get(Math.max(0, i - 1)).getId());
+            v.setNextFocusRightId(tops.get(Math.min(tops.size() - 1, i + 1)).getId());
+        }
+        for (int i = 0; i < main.size(); i++) {
+            View v = main.get(i);
+            v.setNextFocusUpId(firstTop.getId());
+            v.setNextFocusDownId(qrBar.getId());                 // cuando haya álbumes, a la tira
+            v.setNextFocusLeftId(main.get(Math.max(0, i - 1)).getId());
+            v.setNextFocusRightId(main.get(Math.min(main.size() - 1, i + 1)).getId());
+        }
+        mainBtns = main;
+        qrBar.setNextFocusUpId(paseBtn.getId());
+        updBtn.setNextFocusUpId(paseBtn.getId());
+        qrBar.setNextFocusRightId(updBtn.getId());
+        updBtn.setNextFocusLeftId(qrBar.getId());
 
-        zoneGuest = zone();
-        zoneGuest.setOrientation(LinearLayout.HORIZONTAL);
-        zoneGuest.setGravity(Gravity.CENTER_VERTICAL);
-        zoneGuest.setPadding(dp(16), dp(4), dp(16), dp(4));
-        ImageView gi = new ImageView(this);
-        gi.setImageResource(R.drawable.ic_guest);
-        zoneGuest.addView(gi, new LinearLayout.LayoutParams(dp(22), dp(22)));
-        // «Invitado» y su frase, en una fila aparte alineada por la línea base de las letras (la zona la centra en vertical)
-        LinearLayout gtxt = new LinearLayout(this);
-        gtxt.setOrientation(LinearLayout.HORIZONTAL);
-        gtxt.setBaselineAligned(true);
-        TextView gt = text("Invitado", 15, Color.WHITE);
-        gt.setTypeface(Ui.BLACK);
-        gt.setIncludeFontPadding(false);
-        gt.setPadding(dp(10), 0, dp(12), 0);
-        gtxt.addView(gt, new LinearLayout.LayoutParams(-2, -2));
-        TextView gs = text("Enseña en la tele el álbum de una visita", 12, 0xFFBBCCDD);
-        gs.setSingleLine(true);
-        gs.setIncludeFontPadding(false);
-        gs.setPadding(0, 0, 0, 0);
-        gtxt.addView(gs, new LinearLayout.LayoutParams(0, -2, 1f));
-        zoneGuest.addView(gtxt, new LinearLayout.LayoutParams(0, -2, 1f));
-        zoneGuest.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { guestDialog(); }
-        });
-
-        LinearLayout rightTop = new LinearLayout(this);
-        rightTop.setOrientation(LinearLayout.VERTICAL);
-        if (Prefs.profilesOn(this)) {
-            // con perfiles: el cuadro del QR, y a su derecha un icono cuadrado con el nombre del perfil en uso
-            LinearLayout qrRow = new LinearLayout(this);
-            qrRow.setOrientation(LinearLayout.HORIZONTAL);
-            qrRow.addView(zoneQr, new LinearLayout.LayoutParams(0, -2, 1f));
-            profileTile = profileTile();
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(dp(104), -1);
-            tp.setMargins(dp(10), 0, 0, 0);
-            qrRow.addView(profileTile, tp);
-            rightTop.addView(qrRow, new LinearLayout.LayoutParams(-1, -2));
-        } else rightTop.addView(zoneQr, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams zgp = new LinearLayout.LayoutParams(-1, dp(44));
-        zgp.setMargins(0, dp(14), 0, 0);   // mismo hueco de 14 dp que entre columnas y hasta «Tus álbumes»
-        rightTop.addView(zoneGuest, zgp);
-        LinearLayout.LayoutParams c1p = new LinearLayout.LayoutParams(0, -2, 0.50f);
-        c1p.setMargins(dp(7), 0, 0, 0);
-        row1.addView(rightTop, c1p);
-        root.addView(row1, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout row2 = new LinearLayout(this);
-        row2.setOrientation(LinearLayout.HORIZONTAL);
-        row2.setClipChildren(false);
-        LinearLayout left = new LinearLayout(this);
-        left.setOrientation(LinearLayout.VERTICAL);
-        left.setClipChildren(false);
-        Button browse = side("Ver álbumes", R.drawable.ic_albums, new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, BrowserActivity.class)); }
-        });
-        preview = side("Vista previa", R.drawable.ic_preview, new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, PreviewActivity.class)); }
-        });
-        Button dream = side("Elegir salvapantallas", R.drawable.ic_tv, new View.OnClickListener() {
-            public void onClick(View v) { openDreamSettings(); }
-        });
-        idleBtn = side(idleLabel(), R.drawable.ic_idle_start, new View.OnClickListener() {
-            public void onClick(View v) { cycleIdle(); }
-        });
-        stopBtn = side(stopLabel(), R.drawable.ic_idle_stop, new View.OnClickListener() {
-            public void onClick(View v) {
-                int[] o = {5, 10, 15, 30, 60, 120, 0};
-                int cur = Prefs.autoStopMin(SettingsActivity.this), nx = o[0];
-                for (int i = 0; i < o.length; i++) if (o[i] == cur) nx = o[(i + 1) % o.length];
-                Prefs.sp(SettingsActivity.this).edit().putInt("autoStopMin", nx).commit();
-                extrasSig = extrasSig();
-                stopBtn.setText(stopLabel());
-            }
-        });
-        vqBtn = side(vqLabel(), R.drawable.ic_hd, new View.OnClickListener() {
-            public void onClick(View v) {
-                String q = Prefs.vq(SettingsActivity.this);
-                Prefs.sp(SettingsActivity.this).edit().putString("vq", "auto".equals(q) ? "hd" : "hd".equals(q) ? "sd" : "auto").commit();
-                vqBtn.setText(vqLabel());
-            }
-        });
-        Button proj = side("Fondo para Projectivy", R.drawable.ic_wallpaper, new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, ProjectivyActivity.class)); }
-        });
-        Button check = side("Recargar álbumes", R.drawable.ic_refresh, new View.OnClickListener() {
-            public void onClick(View v) { checkAlbum(true); }
-        });
-        cacheBtn = side("Vaciar caché", R.drawable.ic_sweep, new View.OnClickListener() {
-            public void onClick(View v) { clearCache(); }
-        });
-        Button upd = side("Actualizar", R.drawable.ic_download, new View.OnClickListener() {
-            public void onClick(View v) { updateFlow(); }
-        });
-        // pantalla principal: solo lo de uso diario. El resto, en la pantalla «Ajustes»
-        Button places = side("Lugares", R.drawable.ic_place, new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, PlacesActivity.class)); }
-        });
-        Button ajBtn = side("Ajustes", R.drawable.ic_settings, new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, AjustesActivity.class)); }
-        });
-        left.addView(pair(preview, browse));
-        left.addView(pair(places, check));
-        left.addView(pair(idleBtn, stopBtn));
-        // funciones extra que añaden botones (solo si están activadas)
-        List<Button> fx = new ArrayList<Button>();
-        if (Extras.on(this, Extras.TRIPS)) fx.add(side("Viajes", R.drawable.ic_flight, new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, TripsActivity.class)); }
-        }));
-        if (Extras.on(this, Extras.STATS)) fx.add(side("Estadísticas", R.drawable.ic_stats, new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, StatsActivity.class)); }
-        }));
-        for (int i = 0; i < fx.size(); i += 2) left.addView(i + 1 < fx.size() ? pair(fx.get(i), fx.get(i + 1)) : single(fx.get(i)));
         extrasSig = extrasSig();
-        LinearLayout lastRow = pair(upd, ajBtn);
-        ((LinearLayout.LayoutParams) lastRow.getLayoutParams()).setMargins(0, 0, 0, 0);
-        left.addView(lastRow);
-        LinearLayout.LayoutParams leftP = new LinearLayout.LayoutParams(0, -1, 0.50f);
-        leftP.setMargins(0, 0, dp(7), 0);
-        row2.addView(left, leftP);
-
-        LinearLayout c2 = card();
-        c2.addView(cardTitle("Tus álbumes"));
-        msgView = text("", 15, Color.WHITE);
-        msgView.setPadding(dp(8), dp(2), dp(8), dp(2));
-        msgView.setVisibility(View.GONE);
-        c2.addView(msgView);
-        geoView = text("", 13, 0xFF9FB3C8);
-        geoView.setPadding(dp(8), dp(4), dp(8), dp(4));
-        geoView.setFocusable(true);
-        geoView.setClickable(true);
-        geoView.setBackground(svBgFocus());
-        geoView.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                GeoIndex.toggle(SettingsActivity.this);
-                h.removeCallbacks(geoTick);
-                h.post(geoTick);
-            }
-        });
-        geoView.setOnLongClickListener(new View.OnLongClickListener() {
-            public boolean onLongClick(View v) { rebuildNamesDialog(); return true; }
-        });
-        c2.addView(geoView);
-        status = text("", 15, Color.WHITE);
-        ScrollView sv = new ScrollView(this);
-        // se puede entrar con el mando (derecha) y desplazar con arriba/abajo cuando la lista es larga
-        sv.setFocusable(true);
-        sv.setFocusableInTouchMode(false);
-        sv.setVerticalScrollBarEnabled(true);
-        sv.setScrollbarFadingEnabled(false);
-        GradientDrawable svOn = new GradientDrawable();
-        svOn.setColor(0x00000000);
-        svOn.setCornerRadius(dp(5));
-        svOn.setStroke(dp(3), 0xFF3D8BFD);
-        StateListDrawable svBg = new StateListDrawable();
-        svBg.addState(new int[]{android.R.attr.state_focused}, svOn);
-        svBg.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(0x00000000));
-        sv.setBackground(svBg);
-        sv.setPadding(dp(8), dp(4), dp(8), dp(4));
-        sv.addView(status);
-        c2.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
-        LinearLayout.LayoutParams c2p = new LinearLayout.LayoutParams(0, -1, 0.50f);
-        c2p.setMargins(dp(7), 0, 0, 0);
-        row2.addView(c2, c2p);
-        LinearLayout.LayoutParams r2p = new LinearLayout.LayoutParams(-1, 0, 1f);
-        r2p.setMargins(0, dp(14), 0, 0); // mismo hueco (14 dp) que entre las dos columnas
-        root.addView(row2, r2p);
-        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
-        vp.setMargins(0, dp(4), 0, 0);
-        root.addView(vrow, vp);
-
-        // recorrido del mando por las dos zonas de arriba (no se deja a la geometría):
-        // desde los botones, ↑ llega a «Invitado» y otro ↑ al QR; desde la lista de álbumes, ↑ también a «Invitado»
-        zoneQr.setId(View.generateViewId());
-        zoneGuest.setId(View.generateViewId());
-        sv.setId(View.generateViewId());
-        browse.setId(View.generateViewId());
-        preview.setId(View.generateViewId());
-        zoneQr.setNextFocusDownId(zoneGuest.getId());
-        zoneQr.setNextFocusLeftId(browse.getId());
-        if (profileTile != null) {
-            profileTile.setId(View.generateViewId());
-            zoneQr.setNextFocusRightId(profileTile.getId());
-            profileTile.setNextFocusLeftId(zoneQr.getId());
-            profileTile.setNextFocusDownId(zoneGuest.getId());
-        }
-        zoneGuest.setNextFocusUpId(zoneQr.getId());
-        zoneGuest.setNextFocusDownId(sv.getId());
-        zoneGuest.setNextFocusLeftId(browse.getId());
-        sv.setNextFocusUpId(zoneGuest.getId());
-        browse.setNextFocusUpId(zoneGuest.getId());
-        preview.setNextFocusUpId(zoneGuest.getId());
-        if (searchBar != null) {
-            searchBar.setId(View.generateViewId());
-            browse.setNextFocusUpId(searchBar.getId());
-            preview.setNextFocusUpId(searchBar.getId());
-            searchBar.setNextFocusDownId(preview.getId());
-            searchBar.setNextFocusUpId(zoneQr.getId());
-            searchBar.setNextFocusRightId(zoneGuest.getId());
-        }
-
         setContentView(root);
-        preview.requestFocus();
-        updateStatus(null);
-        if (Prefs.idleMin(this) > 0 && !idleServiceOn()) reenableIdleService();
+        paseBtn.requestFocus();
+        paseBtn.post(new Runnable() { public void run() { if (getCurrentFocus() == null || getCurrentFocus() == firstTop) paseBtn.requestFocus(); } });   // con la pantalla ya colocada
+        greet(null);
+        showLast();
+        if (Prefs.idleMin(this) > 0 && !IdleSetup.serviceOn(this)) IdleSetup.reenable(this);
     }
 
-    private Button side(String label, int icon, View.OnClickListener l) {
-        Button b = Ui.icon(Ui.button(this, label, l), icon);
-        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
-        b.setPadding(dp(12), dp(4), dp(12), dp(4));
-        b.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1f));
+    // ------------------------------------------------------------ piezas de la pantalla
+    private static final int CARD_W = 172, CARD_H = 108;
+    private List<View> mainBtns;
+    private String extrasSig;
+
+    private ImageView bgLayer(FrameLayout root) {
+        ImageView v = new ImageView(this);
+        v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        root.addView(v, new FrameLayout.LayoutParams(-1, -1));
+        return v;
+    }
+
+    private void shade(FrameLayout root, GradientDrawable.Orientation o, int[] colors, int height, int gravity) {
+        View v = new View(this);
+        v.setBackground(new GradientDrawable(o, colors));
+        root.addView(v, new FrameLayout.LayoutParams(-1, height, gravity));
+    }
+
+    private LinearLayout rowBox(int gravity) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(gravity);
+        r.setPadding(dp(44), 0, dp(44), 0);
+        r.setClipChildren(false);
+        r.setClipToPadding(false);
+        return r;
+    }
+
+    private StateListDrawable pillBg(int radius, boolean solid) {
+        GradientDrawable off = new GradientDrawable();
+        off.setColor(solid ? 0x8A1A1F38 : 0x00000000);
+        off.setCornerRadius(dp(radius));
+        if (solid) off.setStroke(1, 0x40FFFFFF);
+        StateListDrawable bg = new StateListDrawable();
+        GradientDrawable on = Ui.focused(this, radius);
+        bg.addState(new int[]{android.R.attr.state_focused}, on);
+        bg.addState(new int[]{android.R.attr.state_pressed}, on);
+        bg.addState(new int[]{}, off);
+        return bg;
+    }
+
+    /** Botón redondeado sobre la foto. Con «compact», solo el icono, y el nombre aparece al llegar con el mando. */
+    private Button pill(final String label, int icon, final boolean compact, View.OnClickListener l) {
+        final Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setTypeface(Ui.BLACK);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, compact ? 14 : 16);
+        b.setTextColor(Color.WHITE);
+        b.setSingleLine(true);
+        b.setMinWidth(0); b.setMinimumWidth(0); b.setMinHeight(0); b.setMinimumHeight(0);
+        b.setStateListAnimator(null);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(pillBg(compact ? 20 : 23, true));
+        b.setText(compact ? "" : label);
+        b.setContentDescription(label);
+        android.graphics.drawable.Drawable d = getResources().getDrawable(icon);
+        int sz = dp(compact ? 20 : 21);
+        d.setBounds(0, 0, sz, sz);
+        b.setCompoundDrawables(d, null, null, null);
+        b.setCompoundDrawablePadding(dp(compact ? 0 : 9));
+        int side = dp(compact ? 10 : 18);
+        b.setPadding(side, 0, side, 0);
+        b.setOnClickListener(l);
+        b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            public void onFocusChange(View v, boolean has) {
+                if (compact) {
+                    b.setText(has ? label : "");
+                    b.setCompoundDrawablePadding(has ? dp(8) : 0);
+                    b.setPadding(dp(has ? 14 : 10), 0, dp(has ? 16 : 10), 0);
+                } else grow(v, has, 1.06f);
+            }
+        });
         return b;
     }
 
-    /** Dos botones lado a lado, ocupando la misma altura que el resto de filas. */
-    private void rebuildNamesDialog() {
-        new android.app.AlertDialog.Builder(this, android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-            .setTitle("Rehacer los nombres de lugar")
-            .setMessage("Se olvidan todos los nombres y se vuelven a calcular con las reglas actuales, en segundo plano. Puede tardar un buen rato (más de un segundo por cada sitio distinto).")
-            .setPositiveButton("Rehacer", new android.content.DialogInterface.OnClickListener() {
-                public void onClick(android.content.DialogInterface d, int w) {
-                    new Thread(new Runnable() { public void run() { GeoIndex.rebuildNames(SettingsActivity.this); } }).start();
-                    h.removeCallbacks(geoTick);
-                    h.postDelayed(geoTick, 1500);
-                }
-            })
-            .setNegativeButton("Cancelar", null).show();
+    private static void grow(View v, boolean has, float k) {
+        v.animate().scaleX(has ? k : 1f).scaleY(has ? k : 1f).setDuration(130).start();
     }
 
-    private String extrasSig;
-    private View searchBar, profileTile;
-
-    /** Icono cuadrado con el nombre del perfil en uso; al pulsarlo se abre una ventana pequeña para elegir perfil (cambian el PIN, el QR y los álbumes). */
-    private View profileTile() {
-        final int cur = Prefs.profile(this);
-        LinearLayout t = new LinearLayout(this);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setGravity(Gravity.CENTER);
+    /** Botón pequeño y discreto de la línea de abajo. */
+    private TextView footPill(String label, int icon, View.OnClickListener l) {
+        TextView t = text(label, 13, 0xFFC3CCDF);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(dp(10), 0, dp(12), 0);
+        t.setBackground(pillBg(15, false));
         t.setFocusable(true);
         t.setClickable(true);
-        t.setPadding(dp(6), dp(8), dp(6), dp(8));
-        GradientDrawable off = new GradientDrawable();
-        off.setColor(0x1AFFFFFF);
-        off.setCornerRadius(dp(10));
-        off.setStroke(dp(1), 0x33FFFFFF);
-        GradientDrawable on = new GradientDrawable();
-        on.setColor(0x33FFFFFF);
-        on.setCornerRadius(dp(10));
-        on.setStroke(dp(3), 0xFF3D8BFD);
-        StateListDrawable bg = new StateListDrawable();
-        bg.addState(new int[]{android.R.attr.state_focused}, on);
-        bg.addState(new int[]{}, off);
-        t.setBackground(bg);
+        android.graphics.drawable.Drawable d = getResources().getDrawable(icon);
+        d.setBounds(0, 0, dp(15), dp(15));
+        t.setCompoundDrawables(d, null, null, null);
+        t.setCompoundDrawablePadding(dp(8));
+        t.setOnClickListener(l);
+        t.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_focused}, new int[]{}},
+                new int[]{Color.WHITE, 0xFFC3CCDF}));
+        return t;
+    }
+
+    /** Icono (o foto) y nombre del perfil en uso; al pulsarlo se abre una ventana pequeña para elegir perfil (cambian el PIN, el QR y los álbumes). */
+    private View profilePill() {
+        final int cur = Prefs.profile(this);
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.HORIZONTAL);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setFocusable(true);
+        t.setClickable(true);
+        t.setPadding(dp(7), 0, dp(15), 0);
+        t.setBackground(pillBg(20, true));
         ImageView ic = new ImageView(this);
         Ui.showProfileIcon(ic, cur);
-        GradientDrawable sq = new GradientDrawable();
-        sq.setColor(0xFF22364F);
-        sq.setCornerRadius(dp(10));
-        ic.setBackground(sq);
-        t.addView(ic, new LinearLayout.LayoutParams(dp(52), dp(52)));
-        TextView nm = text(Prefs.profileName(this, cur), 13, Color.WHITE);
+        if (ic.getPaddingLeft() > 0) ic.setPadding(dp(3), dp(3), dp(3), dp(3));
+        Ui.round(ic, 13);
+        t.addView(ic, new LinearLayout.LayoutParams(dp(26), dp(26)));
+        TextView nm = text(Prefs.profileName(this, cur), 14, Color.WHITE);
         nm.setTypeface(Ui.BLACK);
         nm.setSingleLine(true);
+        nm.setMaxWidth(dp(130));
         nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        nm.setGravity(Gravity.CENTER);
-        nm.setPadding(0, dp(6), 0, 0);
-        t.addView(nm, new LinearLayout.LayoutParams(-1, -2));
+        nm.setPadding(dp(7), 0, 0, 0);
+        t.addView(nm, new LinearLayout.LayoutParams(-2, -2));
         t.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 java.util.List<String[]> l = Prefs.profiles(SettingsActivity.this);
@@ -472,6 +351,261 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
             }
         });
         return t;
+    }
+
+    // ------------------------------------------------------------ fondo y tira de álbumes
+    private final java.util.concurrent.ExecutorService exec = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private volatile boolean gone;
+    private boolean shown, loading, again, photoOn;
+    private String sum = "", stripSig;
+    private List<Home.Hero> heroes = new ArrayList<Home.Hero>();
+    private int heroAt;
+    private String heroKey = "";
+    private static final long HERO_MS = 45000;
+
+    /** Lo que se vio la última vez, sin esperar a leer los álbumes: la tira y la foto guardada (o un paisaje). */
+    private void showLast() {
+        Home.Data d = Home.lastCards(this);
+        sum = d.sum;
+        fillStrip(d.cards);
+        greet(null);
+        final Home.Hero last = Home.usesPhoto(this) ? Home.lastHero(this) : null;
+        if (last == null) { showArt(); return; }
+        exec.submit(new Runnable() {
+            public void run() {
+                final android.graphics.Bitmap b = Home.lastBitmap(SettingsActivity.this);
+                h.post(new Runnable() { public void run() { if (gone) return; if (b == null) showArt(); else showHero(last, b); } });
+            }
+        });
+    }
+
+    private void showArt() {
+        photoOn = false;
+        heroKey = "";
+        final int res = Home.artRes(this);
+        exec.submit(new Runnable() {
+            public void run() {
+                android.graphics.Bitmap x = null;
+                try { x = android.graphics.BitmapFactory.decodeResource(getResources(), res); } catch (Throwable ignored) { }
+                final android.graphics.Bitmap b = x;
+                h.post(new Runnable() { public void run() { if (!gone && !photoOn && b != null) { fadeTo(b); greet(null); } } });
+            }
+        });
+    }
+
+    private void showHero(Home.Hero x, android.graphics.Bitmap b) {
+        photoOn = true;
+        heroKey = x.key;
+        fadeTo(b);
+        greet(x);
+    }
+
+    /** Pasa al fondo nuevo con un fundido (la capa de abajo se queda libre al acabar). */
+    private void fadeTo(android.graphics.Bitmap b) {
+        final ImageView below = bgA;
+        bgB.animate().cancel();
+        if (bgB.getDrawable() != null) below.setImageDrawable(bgB.getDrawable());
+        bgB.setAlpha(0f);
+        bgB.setImageBitmap(b);
+        bgB.animate().alpha(1f).setDuration(below.getDrawable() == null ? 250 : 900).withEndAction(new Runnable() {
+            public void run() { below.setImageDrawable(null); }
+        }).start();
+    }
+
+    /** Texto grande: el de la foto de fondo o, con un paisaje o una foto propia, la fecha y un saludo. */
+    private void greet(Home.Hero x) {
+        if (Prefs.albumsAll(this).isEmpty()) {
+            eyebrow.setText("Bienvenido a FotosTV");
+            title.setText("Empieza por un álbum");
+            subtitle.setText("Baja a «Configurar desde el móvil», pulsa OK y escanea el código.");
+        } else if (x != null && x.title.length() > 0) {
+            eyebrow.setText(x.eyebrow);
+            title.setText(x.title);
+            subtitle.setText(x.sub);
+        } else {
+            java.util.Calendar k = java.util.Calendar.getInstance();
+            String f = new java.text.SimpleDateFormat("EEEE, d 'de' MMMM", MetaFetcher.ES).format(k.getTime());
+            eyebrow.setText(Character.toUpperCase(f.charAt(0)) + f.substring(1));
+            int p = Prefs.profile(this);
+            title.setText(FxLogic.greeting(k.get(java.util.Calendar.HOUR_OF_DAY)) + (Prefs.profilesOn(this) && p != 0 ? ", " + Prefs.profileName(this, p) : ""));
+            subtitle.setText(sum);
+        }
+        subtitle.setVisibility(subtitle.length() > 0 ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    /** Lee los álbumes en segundo plano y pone al día la tira y el fondo. */
+    private void loadHome() {
+        if (loading) { again = true; return; }
+        loading = true;
+        final android.content.Context c = this;
+        final int prof = Prefs.profile(this);
+        new Thread(new Runnable() {
+            public void run() {
+                Home.Data x = null;
+                Prefs.forceProfile(prof);
+                try { x = Home.load(c); Home.saveCards(c, x); } catch (Throwable t) { Diag.e("pantalla de inicio", t); }
+                final Home.Data d = x;
+                h.post(new Runnable() {
+                    public void run() {
+                        loading = false;
+                        if (gone) return;
+                        if (again) { again = false; loadHome(); return; }
+                        if (d == null) return;
+                        sum = d.sum;
+                        fillStrip(d.cards);
+                        heroes = d.heroes;
+                        heroAt = 0;
+                        if (heroes.isEmpty()) { if (photoOn) showArt(); else greet(null); return; }
+                        boolean on = false;
+                        for (Home.Hero q : heroes) if (photoOn && q.key.equals(heroKey)) on = true;
+                        if (!photoOn) greet(null);
+                        h.removeCallbacks(nextHero);
+                        if (!on && Prefs.hiddenAll(c).contains(heroKey)) showArt();         // se acaba de ocultar: fuera ya
+                        // lo de la última vez se deja un rato; si no hay foto puesta, se busca ya
+                        if (!on && !photoOn) nextHero.run(); else if (heroes.size() > 1 || !on) h.postDelayed(nextHero, HERO_MS);
+                    }
+                });
+            }
+        }, "inicio").start();
+    }
+
+    /** Siguiente foto del fondo: se salta los vídeos y las verticales (salvo la elegida por el usuario). */
+    private final Runnable nextHero = new Runnable() {
+        public void run() {
+            if (gone || !shown || heroes.isEmpty()) return;
+            final List<Home.Hero> l = heroes;
+            final int from = heroAt;
+            final boolean mine = "photo".equals(Home.mode(SettingsActivity.this));
+            final int w = getResources().getDisplayMetrics().widthPixels, hh = getResources().getDisplayMetrics().heightPixels;
+            exec.submit(new Runnable() {
+                public void run() {
+                    for (int i = 0; i < l.size() && !gone; i++) {
+                        final int at = (from + i) % l.size();
+                        final Home.Hero x = l.get(at);
+                        if (x.key.equals(heroKey) && l.size() > 1) continue;
+                        final android.graphics.Bitmap b = Home.fetch(SettingsActivity.this, x, Math.min(w, 1920), Math.min(hh, 1080), !mine);
+                        if (b == null) continue;
+                        h.post(new Runnable() {
+                            public void run() {
+                                if (gone || heroes != l) return;
+                                heroAt = at + 1;
+                                showHero(x, b);
+                                if (l.size() > 1) { h.removeCallbacks(nextHero); h.postDelayed(nextHero, HERO_MS); }
+                            }
+                        });
+                        return;
+                    }
+                }
+            });
+        }
+    };
+
+    private void fillStrip(final List<Home.Card> cards) {
+        StringBuilder sg = new StringBuilder();
+        for (Home.Card k : cards) sg.append(k.title).append('|').append(k.sub).append('|').append(k.cover).append('|').append(k.go).append('\n');
+        if (sg.toString().equals(stripSig)) return;
+        stripSig = sg.toString();
+        int foc = -1;
+        for (int i = 0; i < strip.getChildCount(); i++) if (strip.getChildAt(i).isFocused()) foc = i;
+        if (foc >= 0) paseBtn.requestFocus();                      // que no salte a cualquier sitio mientras se rehace
+        strip.removeAllViews();
+        if (cards.isEmpty()) {
+            Home.Card k = new Home.Card();
+            k.title = "Añadir un álbum";
+            k.sub = "Con el móvil";
+            strip.addView(cardView(k, 0), cardParams());
+        }
+        for (int i = 0; i < cards.size(); i++) strip.addView(cardView(cards.get(i), i), cardParams());
+        int n = strip.getChildCount();
+        for (int i = 0; i < n; i++) strip.getChildAt(i).setId(View.generateViewId());
+        for (int i = 0; i < n; i++) {
+            View v = strip.getChildAt(i);
+            v.setNextFocusUpId(paseBtn.getId());
+            v.setNextFocusDownId(qrBar.getId());
+            v.setNextFocusLeftId(strip.getChildAt(Math.max(0, i - 1)).getId());
+            v.setNextFocusRightId(strip.getChildAt(Math.min(n - 1, i + 1)).getId());
+        }
+        stripFocus(strip.getChildAt(Math.max(0, Math.min(foc, n - 1))));
+        if (foc >= 0) strip.getChildAt(Math.min(foc, n - 1)).requestFocus();
+    }
+
+    /** Desde los botones y desde abajo se vuelve al álbum donde se estaba. */
+    private void stripFocus(View card) {
+        for (View b : mainBtns) b.setNextFocusDownId(card.getId());
+        qrBar.setNextFocusUpId(card.getId());
+        updBtn.setNextFocusUpId(card.getId());
+    }
+
+    private LinearLayout.LayoutParams cardParams() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(CARD_W), dp(CARD_H));
+        p.setMargins(0, 0, dp(14), 0);
+        return p;
+    }
+
+    private View cardView(final Home.Card k, int i) {
+        FrameLayout f = new FrameLayout(this);
+        f.setFocusable(true);
+        f.setClickable(true);
+        GradientDrawable base = new GradientDrawable();
+        base.setColor(Ui.SURFACE);
+        base.setCornerRadius(dp(14));
+        f.setBackground(base);
+        Ui.round(f, 14);
+        ImageView im = new ImageView(this);
+        im.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        f.addView(im, new FrameLayout.LayoutParams(-1, -1));
+        if (k.go.length() == 0) {                // todavía no hay álbumes
+            im.setImageResource(R.drawable.ic_add);
+            im.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            im.setPadding(0, dp(16), 0, dp(52));
+        }
+        if (k.cover.length() > 0) Thumbs.get(this).load(im, k.cover, dp(CARD_W), dp(CARD_H));
+        if (k.off) {
+            View dim = new View(this);
+            dim.setBackgroundColor(0x99080A18);
+            f.addView(dim, new FrameLayout.LayoutParams(-1, -1));
+        }
+        View sh = new View(this);
+        sh.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xE6080A18, 0x99080A18, 0x00080A18}));
+        f.addView(sh, new FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(dp(12), 0, dp(10), dp(9));
+        TextView a = text(k.title, 14, Color.WHITE), b = text(k.sub, 12, k.guest ? 0xFFFFC08A : 0xFFD5DCEA);
+        a.setTypeface(Ui.BLACK);
+        for (TextView t : new TextView[]{a, b}) {
+            t.setPadding(0, 0, 0, 0);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tx.addView(t);
+        }
+        f.addView(tx, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        GradientDrawable ring = new GradientDrawable();
+        ring.setColor(0x00000000);
+        ring.setCornerRadius(dp(14));
+        ring.setStroke(dp(3), Color.WHITE);
+        StateListDrawable fg = new StateListDrawable();
+        fg.addState(new int[]{android.R.attr.state_focused}, ring);
+        fg.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(0x00000000));
+        f.setForeground(fg);
+        f.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            public void onFocusChange(View v, boolean has) { grow(v, has, 1.07f); if (has) stripFocus(v); }
+        });
+        f.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (k.go.length() == 0) { qrDialog(); return; }
+                Session.gotoUrl = k.go;
+                Session.gotoKey = null;
+                startActivity(new Intent(SettingsActivity.this, BrowserActivity.class).putExtra("home", true));
+            }
+        });
+        return f;
+    }
+
+    /** Aviso de versión nueva, abajo a la derecha: solo sale cuando la hay. */
+    private void showUpdate(String version) {
+        ((TextView) updBtn).setText("Actualizar a la " + version);
+        updBtn.setVisibility(View.VISIBLE);
     }
 
     /** Ventana pequeña con los perfiles (icono y nombre); el foco empieza en el que está en uso. */
@@ -491,7 +625,7 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
                 Ui.showProfileIcon(ic, id);
                 if (ic.getPaddingLeft() > 0) ic.setPadding(dp(5), dp(5), dp(5), dp(5));   // icono de la lista (con foto propia, sin margen)
                 GradientDrawable sq = new GradientDrawable();
-                sq.setColor(0xFF22364F);
+                sq.setColor(Ui.SURFACE);
                 sq.setCornerRadius(dp(6));
                 ic.setBackground(sq);
                 r.addView(ic, new LinearLayout.LayoutParams(dp(32), dp(32)));
@@ -539,99 +673,11 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
 
     /** Qué botones extra hay que enseñar (si cambia al volver de Ajustes, la pantalla se rehace). */
     private String extrasSig() {
-        return Extras.on(this, Extras.SEARCH) + "," + Extras.on(this, Extras.TRIPS) + "," + Extras.on(this, Extras.STATS)
+        return Extras.on(this, Extras.SEARCH) + "," + Extras.on(this, Extras.TRIPS)
                 + "," + Prefs.profilesOn(this) + "," + Prefs.profile(this) + "," + Prefs.profiles(this).size()
-                + "," + Prefs.idleMin(this) + "," + Prefs.autoStopMin(this)
+                + "," + Home.mode(this) + "," + Extras.str(this, Extras.HOME_PHOTO, "")
                 + "," + Prefs.profileName(this, Prefs.profile(this)) + "," + Prefs.profileIconIdx(this, Prefs.profile(this))
                 + "," + (Prefs.profileImageFile(this, Prefs.profile(this)) == null ? 0 : Prefs.profileImageFile(this, Prefs.profile(this)).lastModified());
-    }
-
-    /** Un botón solo en su fila (con el mismo alto que las demás). */
-    private LinearLayout single(Button a) {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setClipChildren(false);
-        r.addView(a, new LinearLayout.LayoutParams(0, -1, 1f));
-        LinearLayout.LayoutParams lr = new LinearLayout.LayoutParams(-1, 0, 1f);
-        lr.setMargins(0, 0, 0, dp(6));
-        r.setLayoutParams(lr);
-        return r;
-    }
-
-    private LinearLayout pair(Button a, Button b) {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setClipChildren(false);
-        LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(0, -1, 1f);
-        la.setMargins(0, 0, dp(6), 0);
-        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(0, -1, 1f);
-        lb.setMargins(dp(6), 0, 0, 0);
-        r.addView(a, la);
-        r.addView(b, lb);
-        LinearLayout.LayoutParams lr = new LinearLayout.LayoutParams(-1, 0, 1f);
-        lr.setMargins(0, 0, 0, dp(6));
-        r.setLayoutParams(lr);
-        return r;
-    }
-
-    /** Zona de la pantalla principal que se puede elegir con el mando: caja como las tarjetas, con borde azul al seleccionarla. */
-    private LinearLayout zone() {
-        LinearLayout z = new LinearLayout(this);
-        GradientDrawable off = new GradientDrawable();
-        off.setColor(0x99162A40);
-        off.setCornerRadius(dp(8));
-        off.setStroke(dp(1), 0xFF2C4766);
-        GradientDrawable on = new GradientDrawable();
-        on.setColor(0xCC1B3558);
-        on.setCornerRadius(dp(8));
-        on.setStroke(dp(3), 0xFF3D8BFD);
-        StateListDrawable bg = new StateListDrawable();
-        bg.addState(new int[]{android.R.attr.state_focused}, on);
-        bg.addState(new int[]{android.R.attr.state_pressed}, on);
-        bg.addState(new int[]{}, off);
-        z.setBackground(bg);
-        z.setFocusable(true);
-        z.setClickable(true);
-        return z;
-    }
-
-    private LinearLayout card() {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(20), dp(12), dp(20), dp(12));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0x99162A40);
-        bg.setCornerRadius(dp(8));
-        bg.setStroke(dp(1), 0xFF2C4766);
-        c.setBackground(bg);
-        return c;
-    }
-
-    private TextView cardTitle(String s) {
-        TextView t = text(s, 18, Color.WHITE);
-        t.setTypeface(Ui.BLACK);
-        return t;
-    }
-
-    /** Dibuja el código QR de la dirección (blanco sobre fondo claro, con margen para que lo lea el móvil). */
-    private void showQr(String url, boolean ok) {
-        if (!ok) { qrView.setVisibility(View.GONE); return; }
-        try {
-            io.nayuki.qrcodegen.QrCode qr = io.nayuki.qrcodegen.QrCode.encodeText(url, io.nayuki.qrcodegen.QrCode.Ecc.MEDIUM);
-            int n = qr.size, q = 3, px = 8, dim = (n + 2 * q) * px;
-            int[] pix = new int[dim * dim];
-            java.util.Arrays.fill(pix, Color.WHITE);
-            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
-                if (!qr.getModule(x, y)) continue;
-                for (int dy = 0; dy < px; dy++) for (int dx = 0; dx < px; dx++)
-                    pix[((y + q) * px + dy) * dim + (x + q) * px + dx] = 0xFF0A1424;
-            }
-            android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(pix, dim, dim, android.graphics.Bitmap.Config.ARGB_8888);
-            qrView.setImageBitmap(bm);
-            qrView.setVisibility(View.VISIBLE);
-        } catch (Throwable t) {
-            qrView.setVisibility(View.GONE);
-        }
     }
 
     /** Usar la app rearma el inicio automático y el salvapantallas (si el pase se había cerrado solo). */
@@ -652,12 +698,10 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         }
         h.removeCallbacks(guestTick);
         h.postDelayed(guestTick, 60000);
-        refreshCache();
         GeoService.start(this);
-        h.removeCallbacks(geoTick);
-        h.post(geoTick);
         silentCheck();
         live = new java.lang.ref.WeakReference<SettingsActivity>(this);
+        shown = true;
         if (recheck) checkAlbum(false);
         else if (checking) updateStatus("Recargando álbumes…");
         else if (msgView.getVisibility() != View.VISIBLE || msgView.getText().toString().startsWith("\u2714")
@@ -666,8 +710,7 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         final WebConfigServer srv = new WebConfigServer(this, this);
         server = srv;
         webUrl = null;
-        pinInfo.setText("");
-        webInfo.setText("Abriendo la web de configuración…");
+        qrInfo.setText("Configurar desde el móvil");
         new Thread(new Runnable() {
             public void run() {
                 final boolean ok = srv.open();
@@ -678,12 +721,10 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
                             srv.start();
                             String ip = localIp();
                             webUrl = ip == null ? null : "http://" + ip + ":" + srv.port;
-                            webInfo.setText("http://" + (ip == null ? "IP-de-la-Shield" : ip) + ":" + srv.port);
-                            pinInfo.setText("PIN  " + Prefs.webPin(SettingsActivity.this));
-                            // el QR lleva el PIN puesto: escaneándolo se entra directo
-                            showQr(webUrl + "/?pin=" + Prefs.webPin(SettingsActivity.this), ip != null);
+                            qrInfo.setText("Configurar desde el móvil:  " + (ip == null ? "sin red" : ip + ":" + srv.port)
+                                    + "   \u00B7   PIN " + Prefs.webPin(SettingsActivity.this));
                         } else {
-                            webInfo.setText("No se pudo abrir la web de configuración.");
+                            qrInfo.setText("No se pudo abrir la web de configuración");
                         }
                     }
                 });
@@ -692,11 +733,12 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
     }
 
     @Override protected void onStop() {
-        h.removeCallbacks(geoTick);
+        h.removeCallbacks(nextHero);
         webUrl = null;
         h.removeCallbacks(guestTick);
         stopPulse();
         if (server != null) { server.close(); server = null; }
+        shown = false;
         super.onStop();
     }
 
@@ -751,7 +793,7 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         ImageView qv = new ImageView(this);
         try { qv.setImageBitmap(qrBitmap(webUrl + "/?pin=" + Prefs.webPin(this))); } catch (Throwable ignored) { }
         box.addView(qv, new LinearLayout.LayoutParams(dp(210), dp(210)));
-        TextView addr = text(webUrl, 20, 0xFF7CC4FF);
+        TextView addr = text(webUrl, 20, Ui.LINK);
         addr.setTypeface(Ui.BLACK);
         addr.setPadding(0, dp(8), 0, dp(2));
         box.addView(addr);
@@ -815,10 +857,12 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         guestDlg.show();
     }
 
+    private boolean guestSeen;
+
     private final Runnable guestTick = new Runnable() {
         public void run() {
             Guest.purgeExpired(SettingsActivity.this);
-            if (msgView.getVisibility() != View.VISIBLE) updateStatus(null);
+            if (guestSeen || Guest.any(SettingsActivity.this)) { guestSeen = Guest.any(SettingsActivity.this); loadHome(); }
             h.postDelayed(this, 60000);
         }
     };
@@ -839,69 +883,27 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         });
     }
 
+    @Override protected void onDestroy() {
+        gone = true;
+        h.removeCallbacksAndMessages(null);
+        exec.shutdownNow();
+        super.onDestroy();
+    }
+
     private int statusSeq;
 
     private void updateStatus(final String msg) {
-        final int seq = ++statusSeq;
+        ++statusSeq;
         if (msg == null) {
             stopPulse();
-            msgView.setVisibility(View.GONE);
+            msgView.setVisibility(View.INVISIBLE);
+            loadHome();
         } else {
             msgView.setText(msg);
             msgView.setVisibility(View.VISIBLE);
             if (msg.endsWith("\u2026")) startPulse();
             else { stopPulse(); msgView.setTextColor(Color.WHITE); }
         }
-        new Thread(new Runnable() {
-            public void run() {
-                SpannableStringBuilder sb = new SpannableStringBuilder();
-                List<Guest.G> guests = Guest.list(SettingsActivity.this);
-                for (Guest.G g : guests) {
-                    int gs = sb.length();
-                    sb.append("\u25F7 " + g.title() + "  \u2014  temporal, quedan " + Guest.left(g.left()) + "\n");
-                    sb.setSpan(new ForegroundColorSpan(0xFFFFB454), gs, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                }
-                if (!guests.isEmpty()) sb.append("\n");
-                List<Prefs.Album> albums = Prefs.albumsAll(SettingsActivity.this);
-                if (albums.isEmpty()) sb.append("Todavía no hay ningún álbum.");
-                boolean all = "all".equals(Prefs.albumMode(SettingsActivity.this));
-                if (!albums.isEmpty())
-                    sb.append(all ? "Se muestran todos los álbumes:\n" : "Se muestran solo los álbumes marcados:\n");
-                long total = 0;
-                for (Prefs.Album al : albums) {
-                    String[] i0 = Prefs.albumInfo(SettingsActivity.this, al.url);
-                    if (i0 != null) { try { total += Long.parseLong(i0[2]); } catch (Exception ignored) { } }
-                }
-                if (albums.size() > 3 && total > 0)
-                    sb.append(albums.size() + " álbumes \u00B7 " + String.format(java.util.Locale.GERMANY, "%,d", total)
-                      + " elementos\n");
-                if (!albums.isEmpty()) sb.append("\n");
-                for (Prefs.Album al : albums) {
-                    String[] info = Prefs.albumInfo(SettingsActivity.this, al.url);
-                    String t = info != null ? info[0] : "";
-                    String name = al.name.length() > 0 ? al.name : (t.length() > 0 ? t : al.url);
-                    boolean on = all || al.show;
-                    sb.append(on ? "\u25CF " : "\u25CB ");
-                    int st = sb.length();
-                    sb.append(name);
-                    sb.setSpan(new ForegroundColorSpan(on ? 0xFFFFB454 : 0xFF7C93AD), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    sb.setSpan(new StyleSpan(Typeface.BOLD), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    if (info != null) sb.append("  \u2014  " + info[2]);
-                    if (!on) sb.append("   (oculto)");
-                    sb.append("\n");
-                }
-                final CharSequence text = trim(sb);
-                h.post(new Runnable() {
-                    public void run() { if (seq == statusSeq) status.setText(text); }
-                });
-            }
-        }).start();
-    }
-
-    private static CharSequence trim(SpannableStringBuilder sb) {
-        int n = sb.length();
-        while (n > 0 && Character.isWhitespace(sb.charAt(n - 1))) n--;
-        return sb.subSequence(0, n);
     }
 
     // texto "Comprobando…" con colores de la paleta del logo y parpadeo suave
@@ -939,12 +941,17 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
 
     /** Vuelve a leer todos los álbumes; con gps, además se busca otra vez la ubicación de las fotos que no la tenían. */
     private void checkAlbum(final boolean gps) {
-        recheck = false;
-        final android.content.Context c = getApplicationContext();
-        final int prof = Prefs.profile(c);
-        final List<Prefs.Album> albums = Prefs.albumsAll(this);
-        checking = true;
         updateStatus("Recargando álbumes…");
+        reload(this, gps);
+    }
+
+    static void reload(android.content.Context ctx, final boolean gps) {
+        recheck = false;
+        if (checking) return;
+        final android.content.Context c = ctx.getApplicationContext();
+        final int prof = Prefs.profile(c);
+        final List<Prefs.Album> albums = Prefs.albumsAll(c);
+        checking = true;
         new Thread(new Runnable() {
             public void run() {
                 int ok = 0;
@@ -969,7 +976,8 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
                     public void run() {
                         checking = false;
                         SettingsActivity a = live == null ? null : live.get();
-                        if (a != null) a.checked(m, good);
+                        if (a != null && a.shown) a.checked(m, good);
+                        else if (m != null && gps) Toast.makeText(c, m, Toast.LENGTH_LONG).show();   // pedido desde Ajustes
                     }
                 });
             }
@@ -979,6 +987,7 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
     /** Resultado de la comprobación; si ha ido bien, el aviso se quita solo a los pocos segundos. */
     private void checked(String m, boolean good) {
         updateStatus(m);
+        loadHome();
         if (m == null || !good) return;
         final int seq = statusSeq;
         h.postDelayed(new Runnable() { public void run() { if (seq == statusSeq) updateStatus(null); } }, 8000);
@@ -1006,6 +1015,7 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
                             verInfo.setText("Versión " + cur + "  ·  \u2714 es la última");
                         } else {
                             verInfo.setText("Versión " + cur + "  ·  nueva versión " + info.version + " disponible");
+                            showUpdate(info.version);
                             askUpdate(info);
                         }
                     }
@@ -1076,164 +1086,15 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
                         if (updating || info == null) return;
                         String cur = Updater.installed(SettingsActivity.this);
                         if (Updater.newer(info.version, cur))
-                            verInfo.setText("Versión " + cur + "  ·  nueva versión " + info.version + " disponible (pulsa «Actualizar»)");
+                            showUpdate(info.version);
                     }
                 });
             }
         }).start();
-    }
-
-    private void clearCache() {
-        updateStatus("Vaciando caché…");
-        new Thread(new Runnable() {
-            public void run() {
-                long freed = Thumbs.get(SettingsActivity.this).clearAll();
-                java.io.File[] vs = new java.io.File(getCacheDir(), "videos").listFiles();
-                if (vs != null) for (java.io.File f : vs) { freed += f.length(); f.delete(); }
-                final String m = "Caché de miniaturas vaciada (" + (freed / (1024 * 1024)) + " MB liberados).";
-                h.post(new Runnable() { public void run() { updateStatus(m); refreshCache(); } });
-            }
-        }).start();
-    }
-
-    private static long dirSize(java.io.File d) {
-        long n = 0;
-        java.io.File[] fs = d.listFiles();
-        if (fs != null) for (java.io.File f : fs) n += f.isDirectory() ? dirSize(f) : f.length();
-        return n;
-    }
-
-    private static String mb(long b) {
-        return b < 1024 * 1024 ? (b / 1024) + " KB" : (b / (1024 * 1024)) + " MB";
-    }
-
-    /** Muestra cuánto ocupa la caché (miniaturas y vídeos temporales). */
-    private void refreshCache() {
-        new Thread(new Runnable() {
-            public void run() {
-                final long th = dirSize(new java.io.File(getCacheDir(), "thumbs"));
-                final long vi = dirSize(new java.io.File(getCacheDir(), "videos"));
-                h.post(new Runnable() {
-                    public void run() {
-                        cacheBtn.setText("Vaciar caché (" + mb(th + vi) + ")");
-                    }
-                });
-            }
-        }).start();
-    }
-
-    private Button idleBtn;
-    private static final int[] IDLE_OPTS = {0, 1, 2, 5, 10, 15, 30};
-
-    private Button vqBtn, stopBtn, preview;
-
-    private String stopLabel() {
-        int m = Prefs.autoStopMin(this);
-        return "Cerrar pase: " + (m == 0 ? "Nunca" : m >= 60 ? (m / 60) + (m == 60 ? " hora" : " horas") : m + " min");
-    }
-
-    private String vqLabel() {
-        String q = Prefs.vq(this);
-        return "Vídeos: " + ("hd".equals(q) ? "Calidad alta" : "sd".equals(q) ? "Calidad media" : "Calidad automática");
-    }
-
-    private String idleLabel() {
-        int m = Prefs.idleMin(this);
-        return m == 0 ? "Inicio automático: No" : "Inicio automático: " + m + " min";
-    }
-
-    private boolean idleServiceOn() {
-        try {
-            String s = Settings.Secure.getString(getContentResolver(), "enabled_accessibility_services");
-            return s != null && s.contains(getPackageName() + "/");
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    /**
-     * Android desactiva el servicio al actualizar la app. Si se concedió una vez el permiso por ADB
-     * (WRITE_SECURE_SETTINGS), la propia app lo vuelve a activar.
-     */
-    private boolean reenableIdleService() {
-        try {
-            if (checkCallingOrSelfPermission("android.permission.WRITE_SECURE_SETTINGS")
-                    != android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
-            String me = getPackageName() + "/" + getPackageName() + ".IdleService";
-            String cur = Settings.Secure.getString(getContentResolver(), "enabled_accessibility_services");
-            if (cur != null && cur.contains(me)) return true;
-            String now = cur == null || cur.length() == 0 ? me : cur + ":" + me;
-            Settings.Secure.putString(getContentResolver(), "enabled_accessibility_services", now);
-            Settings.Secure.putInt(getContentResolver(), "accessibility_enabled", 1);
-            return true;
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    /** Para equipos sin salvapantallas estándar (Fire TV con FireOS 8): abre el pase tras unos minutos sin tocar el mando. */
-    /** Pasos para dar el permiso una sola vez (no se puede hacer desde la propia app). */
-    private void idleHelp() {
-        String ip = localIp();
-        String msg = "Para que arranque solo hace falta dar un permiso una vez, desde un ordenador:\n\n"
-            + "1. En la tele: Ajustes \u2192 Mi Fire TV (o Preferencias del dispositivo) \u2192 Opciones de desarrollador \u2192 activar «Depuración ADB».\n\n"
-            + "2. En el ordenador, con ADB instalado, escribe:\n"
-            + "   adb connect " + (ip != null ? ip : "IP-DE-LA-TELE") + ":5555\n\n"
-            + "3. Después:\n"
-            + "   adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS\n\n"
-            + "4. Vuelve a abrir FotosTV y pulsa otra vez «Inicio automático». Ya no hace falta repetirlo.\n\n"
-            + "Si ya tienes el permiso dado, activa el servicio a mano en Accesibilidad.";
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Falta un permiso")
-            .setMessage(msg)
-            .setPositiveButton("Abrir Accesibilidad", new android.content.DialogInterface.OnClickListener() {
-                public void onClick(android.content.DialogInterface d, int w) {
-                    try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (Throwable ignored) { }
-                }
-            })
-            .setNegativeButton("Cerrar", null)
-            .show();
-    }
-
-    private void cycleIdle() {
-        int cur = Prefs.idleMin(this), next = IDLE_OPTS[0];
-        for (int i = 0; i < IDLE_OPTS.length; i++) if (IDLE_OPTS[i] == cur) next = IDLE_OPTS[(i + 1) % IDLE_OPTS.length];
-        Prefs.sp(this).edit().putInt("idleMin", next).commit();
-        extrasSig = extrasSig();
-        idleBtn.setText(idleLabel());
-        if (next > 0 && !idleServiceOn() && !reenableIdleService()) {
-            idleHelp();
-        }
-    }
-
-    private void openDreamSettings() {
-        // 1) pantalla propia de Android TV («Salvapantallas» dentro de Preferencias del dispositivo)
-        String[][] tv = {
-            {"com.android.tv.settings", "com.android.tv.settings.device.display.daydream.DaydreamActivity"},
-            {"com.android.tv.settings", "com.android.tv.settings.device.display.daydream.DaydreamActivity$Settings"},
-        };
-        for (String[] c : tv) {
-            try {
-                Intent i = new Intent();
-                i.setClassName(c[0], c[1]);
-                startActivity(i);
-                return;
-            } catch (Throwable ignored) { }
-        }
-        // 2) ajuste estándar de Android
-        try {
-            startActivity(new Intent(Settings.ACTION_DREAM_SETTINGS));
-            return;
-        } catch (Throwable ignored) { }
-        try {
-            startActivity(new Intent(Settings.ACTION_DISPLAY_SETTINGS));
-        } catch (Throwable e) {
-            startActivity(new Intent(Settings.ACTION_SETTINGS));
-        }
     }
 
     /** IP de la tele en la red de casa: la del cable si está conectado; si no, la de la wifi. */
-    private String localIp() {
+    static String localIp() {
         java.util.List<String[]> cands = new java.util.ArrayList<String[]>();
         try {
             for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
@@ -1245,17 +1106,6 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         return FxLogic.bestIp(cands);
     }
 
-    private android.graphics.drawable.Drawable svBgFocus() {
-        GradientDrawable on = new GradientDrawable();
-        on.setColor(0x00000000);
-        on.setCornerRadius(dp(5));
-        on.setStroke(dp(3), 0xFF3D8BFD);
-        StateListDrawable bg = new StateListDrawable();
-        bg.addState(new int[]{android.R.attr.state_focused}, on);
-        bg.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(0x00000000));
-        return bg;
-    }
-
     private TextView text(String s, int sp, int color) {
         TextView t = new TextView(this);
         t.setTypeface(Ui.REG);
@@ -1264,10 +1114,6 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         t.setTextColor(color);
         t.setPadding(0, dp(10), 0, dp(4));
         return t;
-    }
-
-    private Button button(String label, View.OnClickListener l) {
-        return Ui.button(this, label, l);
     }
 
     private int dp(int v) {

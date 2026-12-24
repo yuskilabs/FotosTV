@@ -164,7 +164,7 @@ public class BrowserActivity extends Activity {
         computeLayout();
         thumbs = Thumbs.get(this);
         root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF0F1D2E);
+        root.setBackgroundColor(Ui.BASE);
         setContentView(root);
         if (Session.placeItems != null) {
             // mosaico de un lugar (viene de Lugares o del mapa): como un álbum, pero sin salir de la lista de lugares
@@ -255,6 +255,7 @@ public class BrowserActivity extends Activity {
         if (level == 1) {
             // primer «atrás»: sube a los botones; segundo: vuelve a los álbumes
             if (photoGrid != null && photoGrid.hasFocus() && playBtn != null) playBtn.requestFocus();
+            else if (getIntent().getBooleanExtra("home", false)) finish();      // se entró desde la tira de la pantalla principal: se vuelve a ella
             else showAlbums();
         } else super.onBackPressed();
     }
@@ -268,7 +269,7 @@ public class BrowserActivity extends Activity {
         Session.gotoKey = null;
         for (int i = 0; i < entries.size(); i++) {
             Entry e = entries.get(i);
-            if (e.kind == 0 && u.equals(e.url)) {
+            if (e.kind == 4 ? u.equals("guest:" + e.gid) : e.kind == 0 && u.equals(e.url)) {
                 openEntry(i);
                 if (k != null && photoGrid != null) {
                     List<Item> l = current.shown();

@@ -126,6 +126,7 @@ class Prefs {
 
     private static boolean isSetting(String k) {
         if (SHARE_MARK.equals(k)) return false;     // qué álbumes compartidos se ven en el pase es de cada perfil
+        if (Extras.HOME_PHOTO.equals(k)) return false;   // la foto de fondo es de los álbumes de cada perfil
         if (k.startsWith("fx_")) return true;
         for (String x : SETTING_KEYS) if (x.equals(k)) return true;
         return false;

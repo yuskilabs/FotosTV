@@ -61,7 +61,8 @@ final class Extras {
     static final String MULTI_COVER = "fx_multiCover"; // varias portadas por álbum
     static final String NEW_BADGE = "fx_new";          // marcar fotos nuevas
     static final String DUPES = "fx_dupes";            // buscar fotos repetidas
-    static final String STATS = "fx_stats";            // botón «Estadísticas» (con filtro por cámara)
+    static final String HOME_BG = "fx_homeBg";         // fondo de la pantalla principal: memory | photo | day | clave de un paisaje (Home.ART)
+    static final String HOME_PHOTO = "fx_homePhoto";   // foto elegida para «Una foto tuya» (clave de la foto)
     static final String RELOAD = "fx_reload";          // recarga automática de álbumes (horas, 0 = no)
 
     static SharedPreferences sp(Context c) { return Prefs.sp(c); }

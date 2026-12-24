@@ -48,18 +48,17 @@ public abstract class SettingsBase extends Activity {
     protected LinearLayout card(String title, int icon) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(10), dp(12), dp(10), dp(8));
+        c.setPadding(dp(14), dp(14), dp(14), dp(8));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0x99162A40);
-        bg.setCornerRadius(dp(10));
-        bg.setStroke(dp(1), 0xFF2C4766);
+        bg.setColor(Ui.CARD);
+        bg.setCornerRadius(dp(18));
         c.setBackground(bg);
         LinearLayout hd = new LinearLayout(this);
         hd.setOrientation(LinearLayout.HORIZONTAL);
         hd.setGravity(Gravity.CENTER_VERTICAL);
         ImageView ic = new ImageView(this);
         ic.setImageResource(icon);
-        ic.setColorFilter(0xFF7FB2FF);
+        ic.setColorFilter(Ui.TINT);
         hd.addView(ic, new LinearLayout.LayoutParams(dp(20), dp(20)));
         TextView t = text(title, 18, Color.WHITE);
         t.setTypeface(Ui.BLACK);
@@ -120,8 +119,8 @@ public abstract class SettingsBase extends Activity {
     protected android.graphics.drawable.Drawable focusBg() {
         GradientDrawable on = new GradientDrawable();
         on.setColor(0x00000000);
-        on.setCornerRadius(dp(5));
-        on.setStroke(dp(3), 0xFF3D8BFD);
+        on.setCornerRadius(dp(10));
+        on.setStroke(dp(3), Ui.ACCENT);
         android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
         bg.addState(new int[]{android.R.attr.state_focused}, on);
         bg.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(0x00000000));
@@ -178,13 +177,13 @@ public abstract class SettingsBase extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(44), dp(24), dp(44), dp(14));
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF0A1424, 0xFF14305A}));
+        root.setBackground(Ui.screenBg());
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         ImageView ic = new ImageView(this);
         ic.setImageResource(icon);
-        ic.setColorFilter(0xFF7FB2FF);
+        ic.setColorFilter(Ui.TINT);
         head.addView(ic, new LinearLayout.LayoutParams(dp(34), dp(34)));
         LinearLayout tt = new LinearLayout(this);
         tt.setOrientation(LinearLayout.VERTICAL);
@@ -196,7 +195,7 @@ public abstract class SettingsBase extends Activity {
         head.addView(tt);
         root.addView(head);
         View sep = new View(this);
-        sep.setBackgroundColor(0xFF2C4766);
+        sep.setBackgroundColor(Ui.LINE);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(1));
         sp.setMargins(0, dp(12), 0, dp(12));
         root.addView(sep, sp);
@@ -233,14 +232,10 @@ public abstract class SettingsBase extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(14), dp(8), dp(14), dp(8));
-        GradientDrawable on = new GradientDrawable();
-        on.setColor(0xFF3D8BFD);
-        on.setCornerRadius(dp(6));
-        on.setStroke(dp(3), Color.WHITE);
+        GradientDrawable on = Ui.focused(this, 12);
         GradientDrawable off = new GradientDrawable();
-        off.setColor(0xFF22364F);
-        off.setCornerRadius(dp(6));
-        off.setStroke(dp(1), 0xFF3A506B);
+        off.setColor(Ui.SURFACE);
+        off.setCornerRadius(dp(12));
         android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
         bg.addState(new int[]{android.R.attr.state_selected}, on);
         bg.addState(new int[]{android.R.attr.state_pressed}, on);
@@ -251,6 +246,8 @@ public abstract class SettingsBase extends Activity {
         a.setSingleLine(true);
         a.setEllipsize(android.text.TextUtils.TruncateAt.END);
         TextView b = text("", 13, 0xFFBBD0E6);
+        b.setDuplicateParentStateEnabled(true);
+        b.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_selected}, new int[]{}}, new int[]{Color.WHITE, 0xFFB9C4DA}));
         b.setSingleLine(true);
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         box.addView(a);

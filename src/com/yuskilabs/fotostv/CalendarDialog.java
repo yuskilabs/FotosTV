@@ -59,7 +59,7 @@ class CalendarDialog {
         t.setGravity(Gravity.CENTER);
         t.setFocusable(true);
         t.setPadding(dp(14), dp(6), dp(14), dp(6));
-        t.setBackground(bg(0xFF22364F, 0xFF3D8BFD, 0xFF3A506B, Color.WHITE));
+        t.setBackground(bg(Ui.SURFACE, Ui.ACCENT, Ui.LINE, Color.WHITE));
         t.setTextColor(Color.WHITE);
         return t;
     }
@@ -194,11 +194,11 @@ class CalendarDialog {
                         int st = sb.length();
                         sb.append("\n(").append(String.valueOf(cnt)).append(")");
                         sb.setSpan(new android.text.style.RelativeSizeSpan(0.55f), st, sb.length(), 0);
-                        sb.setSpan(new android.text.style.ForegroundColorSpan(0xFF7FB2FF), st, sb.length(), 0);
+                        sb.setSpan(new android.text.style.ForegroundColorSpan(Ui.TINT), st, sb.length(), 0);
                         t.setText(sb);
                         t.setTextColor(Color.WHITE);
                         t.setFocusable(true);
-                        t.setBackground(bg(0xFF22364F, 0xFF3D8BFD, 0xFF3A506B, Color.WHITE));
+                        t.setBackground(bg(Ui.SURFACE, Ui.ACCENT, Ui.LINE, Color.WHITE));
                         t.setOnClickListener(new View.OnClickListener() {
                             public void onClick(View v) { dlg.dismiss(); listener.onRange(key, key); }
                         });

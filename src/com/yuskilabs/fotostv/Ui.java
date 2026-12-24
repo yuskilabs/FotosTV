@@ -61,11 +61,48 @@ class Ui {
     static android.graphics.Typeface HAND = android.graphics.Typeface.create("casual", android.graphics.Typeface.NORMAL);
     static android.graphics.Typeface REG = android.graphics.Typeface.DEFAULT;
 
+    // ---- colores y formas de la app (9.0): los del logo
+    static final int ACCENT = 0xFFFF6B5E;      // borde de lo seleccionado
+    static final int TINT = 0xFFFF9F8A;        // iconos de títulos y temas
+    static final int SURFACE = 0xFF232842;     // fondo de botones y miniaturas
+    static final int LINE = 0xFF343B5C;        // líneas y separadores
+    static final int CARD = 0xB3161A2E;        // tarjetas
+    static final int BASE = 0xFF0D1020;        // fondo de pantalla
+    static final int LINK = 0xFFFFB79C;        // direcciones y enlaces
+
+    /** Fondo de las pantallas de menús. */
+    static GradientDrawable screenBg() {
+        return new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF2A1838, 0xFF10132A, 0xFF0D1020, 0xFF161D3E});
+    }
+
+    /** Degradado del logo (naranja, rosa y morado), algo más oscuro para que el texto blanco se lea bien. */
+    static GradientDrawable brand(Context c, int radius) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFE9593B, 0xFFE0356F, 0xFF8442CF});
+        g.setCornerRadius(dp(c, radius));
+        return g;
+    }
+
+    /** Lo seleccionado: degradado con borde blanco. */
+    static GradientDrawable focused(Context c, int radius) {
+        GradientDrawable g = brand(c, radius);
+        g.setStroke(dp(c, 3), Color.WHITE);
+        return g;
+    }
+
+    /** Recorta la vista con las esquinas redondeadas. */
+    static void round(View v, final int radius) {
+        final int px = dp(v.getContext(), radius);
+        v.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            public void getOutline(View x, android.graphics.Outline o) { o.setRoundRect(0, 0, x.getWidth(), x.getHeight(), px); }
+        });
+        v.setClipToOutline(true);
+    }
+
     static int dp(Context c, int v) {
         return (int) (v * c.getResources().getDisplayMetrics().density);
     }
 
-    /** Botón para mando: el seleccionado se ve azul intenso con borde blanco. */
+    /** Botón para mando: el seleccionado se ve con el degradado del logo y borde blanco. */
     static Button button(Context c, String label, View.OnClickListener l) {
         return button(c, new FitButton(c), label, l);
     }
@@ -79,14 +116,10 @@ class Ui {
         btn.setFocusable(true);
         btn.setPadding(dp(c, 24), dp(c, 12), dp(c, 24), dp(c, 12));
 
-        GradientDrawable on = new GradientDrawable();
-        on.setColor(0xFF3D8BFD);
-        on.setCornerRadius(dp(c, 6));
-        on.setStroke(dp(c, 3), Color.WHITE);
+        GradientDrawable on = focused(c, 12);
         GradientDrawable off = new GradientDrawable();
-        off.setColor(0xFF22364F);
-        off.setCornerRadius(dp(c, 6));
-        off.setStroke(dp(c, 1), 0xFF3A506B);
+        off.setColor(SURFACE);
+        off.setCornerRadius(dp(c, 12));
         StateListDrawable bg = new StateListDrawable();
         bg.addState(new int[]{android.R.attr.state_focused}, on);
         bg.addState(new int[]{android.R.attr.state_pressed}, on);
@@ -94,7 +127,7 @@ class Ui {
         btn.setBackground(bg);
         btn.setTextColor(new ColorStateList(
                 new int[][]{new int[]{android.R.attr.state_focused}, new int[]{}},
-                new int[]{Color.WHITE, 0xFF9FB3C8}));
+                new int[]{Color.WHITE, 0xFFD3DAEA}));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.setMargins(0, 0, dp(c, 24), 0);
         btn.setLayoutParams(lp);

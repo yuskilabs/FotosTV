@@ -58,13 +58,13 @@ public class SearchActivity extends SettingsBase {
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         input.setPadding(dp(16), dp(10), dp(16), dp(10));
         GradientDrawable on = new GradientDrawable();
-        on.setColor(0xFF22364F);
+        on.setColor(Ui.SURFACE);
         on.setCornerRadius(dp(6));
-        on.setStroke(dp(3), 0xFF3D8BFD);
+        on.setStroke(dp(3), Ui.ACCENT);
         GradientDrawable off = new GradientDrawable();
-        off.setColor(0xFF22364F);
+        off.setColor(Ui.SURFACE);
         off.setCornerRadius(dp(6));
-        off.setStroke(dp(1), 0xFF3A506B);
+        off.setStroke(dp(1), Ui.LINE);
         StateListDrawable bgd = new StateListDrawable();
         bgd.addState(new int[]{android.R.attr.state_focused}, on);
         bgd.addState(new int[]{}, off);

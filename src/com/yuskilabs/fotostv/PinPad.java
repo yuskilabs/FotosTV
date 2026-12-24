@@ -101,7 +101,7 @@ class PinPad {
                     GradientDrawable g = new GradientDrawable();
                     g.setCornerRadius(10 * d);
                     g.setColor(i == pos[0] ? 0x33FFFFFF : 0x1AFFFFFF);
-                    g.setStroke((int) ((i == pos[0] ? 3 : 1) * d), i == pos[0] ? 0xFF3D8BFD : 0x33FFFFFF);
+                    g.setStroke((int) ((i == pos[0] ? 3 : 1) * d), i == pos[0] ? Ui.ACCENT : 0x33FFFFFF);
                     box[i].setBackground(g);
                 }
             }

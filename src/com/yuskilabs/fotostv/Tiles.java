@@ -30,7 +30,7 @@ final class Tiles {
         GradientDrawable sel = new GradientDrawable();
         sel.setColor(0x22FFFFFF);
         sel.setStroke(Ui.dp(ctx, 4), Color.WHITE);
-        sel.setCornerRadius(0);   // miniaturas cuadradas: recuadro con esquinas rectas
+        sel.setCornerRadius(Ui.dp(ctx, 10));   // la misma curva que las miniaturas
         final GradientDrawable selOn = sel;
         final android.graphics.drawable.ColorDrawable selOff = new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT);
         g.setSelector(sel);
@@ -47,7 +47,8 @@ final class Tiles {
 
     static Tile albumTile(android.content.Context ctx, int albumTileH) {
         Tile t = new Tile(ctx, 0.66f);
-        t.setBackgroundColor(0xFF1B2D44);
+        Ui.round(t, 10);
+        t.setBackgroundColor(Ui.SURFACE);
         t.img = new ImageView(ctx);
         t.img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         t.addView(t.img, new FrameLayout.LayoutParams(-1, -1));
@@ -75,7 +76,7 @@ final class Tiles {
         t.pin.setColorFilter(Color.WHITE);
         GradientDrawable mbg = new GradientDrawable();
         mbg.setShape(GradientDrawable.OVAL);
-        mbg.setColor(0xCC3D8BFD);
+        mbg.setColor(0xCCE0356F);
         t.pin.setBackground(mbg);
         int mp = Ui.dp(ctx, 8);
         t.pin.setPadding(mp, mp, mp, mp);
@@ -86,7 +87,8 @@ final class Tiles {
 
     static Tile photoTile(android.content.Context ctx, float photoRatio) {
         Tile t = new Tile(ctx, photoRatio);
-        t.setBackgroundColor(0xFF1B2D44);
+        Ui.round(t, 10);
+        t.setBackgroundColor(Ui.SURFACE);
         t.img = new ImageView(ctx);
         t.img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         t.addView(t.img, new FrameLayout.LayoutParams(-1, -1));

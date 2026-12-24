@@ -25,7 +25,7 @@ public class ProjectivyActivity extends Activity {
         super.onCreate(b);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF0F1D2E);
+        root.setBackgroundColor(Ui.BASE);
         root.setPadding(Ui.dp(this, 48), Ui.dp(this, 24), Ui.dp(this, 48), Ui.dp(this, 16));
         TextView t = new TextView(this);
         t.setTypeface(Ui.BLACK);
@@ -73,7 +73,7 @@ public class ProjectivyActivity extends Activity {
         TextView t = new TextView(this);
         t.setTypeface(Ui.BLACK);
         t.setText(s);
-        t.setTextColor(0xFF7CC4FF);
+        t.setTextColor(Ui.LINK);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         t.setTypeface(Ui.BLACK);
         t.setPadding(Ui.dp(this, 4), Ui.dp(this, 10), 0, Ui.dp(this, 4));

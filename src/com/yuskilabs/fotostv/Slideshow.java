@@ -2280,7 +2280,7 @@ class Slideshow {
 
     private void setCtl(boolean on) {
         ctlMode = on;
-        if (progFillBg != null) progFillBg.setColor(on ? 0xFF3D8BFD : Color.WHITE);
+        if (progFillBg != null) progFillBg.setColor(on ? Ui.ACCENT : Color.WHITE);
         if (progFill != null) progFill.invalidate();
     }
 

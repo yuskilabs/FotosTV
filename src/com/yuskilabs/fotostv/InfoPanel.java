@@ -66,7 +66,7 @@ class InfoPanel extends FrameLayout {
         head.addView(t);
         left.addView(head);
         View sep = new View(c);
-        sep.setBackgroundColor(0xFF3A506B);
+        sep.setBackgroundColor(Ui.LINE);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(1));
         sp.setMargins(0, dp(4), 0, dp(3));
         left.addView(sep, sp);
@@ -91,7 +91,7 @@ class InfoPanel extends FrameLayout {
         mapBox = new FrameLayout(c);
         mapBg.setColor(0x66162A40);
         mapBg.setCornerRadius(dp(8));
-        mapBg.setStroke(dp(1), 0xFF2C4766);
+        mapBg.setStroke(dp(1), Ui.LINE);
         mapBox.setBackground(mapBg);
         mapBox.setPadding(dp(3), dp(3), dp(3), dp(3));
         right.addView(mapBox, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -371,7 +371,7 @@ class InfoPanel extends FrameLayout {
         LinearLayout box = new LinearLayout(getContext());
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
-        ImageView ic = icon(R.drawable.ic_place, 64, 0xFF3A506B);
+        ImageView ic = icon(R.drawable.ic_place, 64, Ui.LINE);
         box.addView(ic);
         TextView t = text(msg, 18, 0xFF9FB3C8);
         t.setGravity(Gravity.CENTER);
@@ -384,7 +384,7 @@ class InfoPanel extends FrameLayout {
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(0, dp(2), 0, dp(2));
-        r.addView(icon(icon, 20, 0xFF7CC4FF));
+        r.addView(icon(icon, 20, Ui.LINK));
         LinearLayout col = new LinearLayout(getContext());
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(12), 0, 0, 0);

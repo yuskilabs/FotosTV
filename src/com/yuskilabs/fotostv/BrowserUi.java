@@ -57,9 +57,7 @@ final class BrowserUi {
         box.setPadding(Ui.dp(ctx, 6), pd, Ui.dp(ctx, 6), pd);
         box.setMinimumWidth(Ui.dp(ctx, 68));
         android.graphics.drawable.StateListDrawable sl = new android.graphics.drawable.StateListDrawable();
-        GradientDrawable on = new GradientDrawable();
-        on.setColor(0xFF3D8BFD);
-        on.setCornerRadius(Ui.dp(ctx, 8));
+        GradientDrawable on = Ui.focused(ctx, 12);
         sl.addState(new int[]{android.R.attr.state_focused}, on);
         box.setBackground(sl);
         ImageView ic = new ImageView(ctx);

@@ -57,14 +57,14 @@ public class AjustesActivity extends SettingsBase {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(44), dp(24), dp(44), dp(14));
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF0A1424, 0xFF14305A}));
+        root.setBackground(Ui.screenBg());
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         ImageView ic = new ImageView(this);
         ic.setImageResource(R.drawable.ic_settings);
-        ic.setColorFilter(0xFF7FB2FF);
+        ic.setColorFilter(Ui.TINT);
         head.addView(ic, new LinearLayout.LayoutParams(dp(34), dp(34)));
         LinearLayout tt = new LinearLayout(this);
         tt.setOrientation(LinearLayout.VERTICAL);
@@ -76,7 +76,7 @@ public class AjustesActivity extends SettingsBase {
         head.addView(tt);
         root.addView(head);
         View sep = new View(this);
-        sep.setBackgroundColor(0xFF2C4766);
+        sep.setBackgroundColor(Ui.LINE);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(1));
         sp.setMargins(0, dp(12), 0, dp(12));
         root.addView(sep, sp);
@@ -268,7 +268,7 @@ public class AjustesActivity extends SettingsBase {
                 if (now && Extras.str(AjustesActivity.this, Extras.CITY, "").length() == 0) askCity();
             }
         });
-        cityBtn = btn(cityLabel(), R.drawable.ic_home, new View.OnClickListener() {
+        cityBtn = btn(cityLabel(), R.drawable.ic_place, new View.OnClickListener() {
             public void onClick(View v) { askCity(); }
         });
         describe(cityBtn, "Ciudad del tiempo. Escribe su nombre («Málaga», «Estepona»…).");
@@ -292,10 +292,25 @@ public class AjustesActivity extends SettingsBase {
         Button wake = twoFx("Al despertar", "resume", "de cero", "seguir", R.drawable.ic_undo,
                 "Cuando el salvapantallas vuelve a empezar: seguir por la foto donde se quedó la última vez, o empezar de cero.");
         Button timer = cycInt("Temporizador", Extras.TIMER, new int[]{0, 15, 30, 60, 90}, new String[]{"no", "15 min", "30 min", "1 h", "1 h 30"},
-                R.drawable.ic_timer, "Cualquier pase (también el salvapantallas) se cierra solo pasado ese tiempo, aunque se use el mando. Después el inicio automático no lo vuelve a abrir hasta que abras la app. «Cerrar pase» (pantalla principal) es distinto: cierra el pase abierto solo si no tocas el mando en ese rato.");
+                R.drawable.ic_timer, "Cualquier pase (también el salvapantallas) se cierra solo pasado ese tiempo, aunque se use el mando. Después el inicio automático no lo vuelve a abrir hasta que abras la app. «Cerrar pase» es distinto: cierra el pase abierto solo si no tocas el mando en ese rato.");
         cn.addView(row(dream, proj));
+        final Button idle = btn(IdleSetup.label(this), R.drawable.ic_idle_start, new View.OnClickListener() {
+            public void onClick(View v) { IdleSetup.cycle(AjustesActivity.this); ((Button) v).setText(IdleSetup.label(AjustesActivity.this)); }
+        });
+        describe(idle, "Para teles sin salvapantallas propio (Fire TV): el pase se abre solo tras ese rato sin tocar el mando.");
+        Button stop = btn(stopLabel(), R.drawable.ic_idle_stop, new View.OnClickListener() {
+            public void onClick(View v) {
+                int[] o = {5, 10, 15, 30, 60, 120, 0};
+                int cur = Prefs.autoStopMin(AjustesActivity.this), nx = o[0];
+                for (int i = 0; i < o.length; i++) if (o[i] == cur) nx = o[(i + 1) % o.length];
+                Prefs.sp(AjustesActivity.this).edit().putInt("autoStopMin", nx).commit();
+                ((Button) v).setText(stopLabel());
+            }
+        });
+        describe(stop, "El pase que se ha abierto solo se cierra si no tocas el mando en ese rato.");
+        cn.addView(row(idle, stop));
         cn.addView(row(wake, timer));
-        TextView nightHead = text("Noche", 16, 0xFF7FB2FF);
+        TextView nightHead = text("Noche", 16, Ui.TINT);
         nightHead.setTypeface(Ui.BLACK);
         nightHead.setPadding(dp(4), dp(10), 0, dp(6));
         cn.addView(nightHead);
@@ -313,22 +328,20 @@ public class AjustesActivity extends SettingsBase {
 
         // --- explorador
         LinearLayout ce = card("Explorador", R.drawable.ic_albums);
-        Button search = fx("Buscar", Extras.SEARCH, R.drawable.ic_search,
-                "Barra de búsqueda en la pantalla principal (encima de los botones; se llega subiendo con el mando): por lugar, álbum, autor o fecha («Zahara», «agosto 2025», «Lola 2024»). El autor sale de la cámara de cada foto: cuantas más cámaras leas en Estadísticas, más fotos encuentra.");
         Button virt = fx("Álbumes virtuales", Extras.VIRTUAL, R.drawable.ic_folder,
                 "Guarda una búsqueda como álbum («Zahara 2025») y sale en la lista de álbumes; se actualiza solo.");
         Button jump = fx("Saltar por fecha", Extras.DATE_JUMP, R.drawable.ic_event,
                 "Botón «Fecha» en el mosaico de un álbum: un calendario mensual para ir a un día y ver solo sus fotos.");
-        Button trips = fx("Viajes", Extras.TRIPS, R.drawable.ic_flight,
-                "Botón «Viajes» en la pantalla principal: agrupa solas las fotos seguidas en el tiempo, con su lugar y fechas.");
         Button covers = fx("Varias portadas", Extras.MULTI_COVER, R.drawable.ic_wallpaper,
                 "Puedes fijar varias portadas por álbum; cada vez que entras sale una de ellas.");
         Button news = fx("Marcar nuevas", Extras.NEW_BADGE, R.drawable.ic_add,
                 "Las fotos añadidas al álbum desde la última vez que lo abriste llevan la marca «NUEVA».");
         Button dupes = fx("Fotos repetidas", Extras.DUPES, R.drawable.ic_copy,
                 "Pulsación larga en un álbum, «Buscar repetidas»: marca las fotos casi iguales hechas seguidas para ocultarlas de una vez.");
-        Button stats = fx("Estadísticas", Extras.STATS, R.drawable.ic_stats,
-                "Botón «Estadísticas» en la pantalla principal: fotos por año, lugar, álbum y cámara (con filtro por cámara).");
+        Button stats = btn("Estadísticas", R.drawable.ic_stats, new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(AjustesActivity.this, StatsActivity.class)); }
+        });
+        describe(stats, "Fotos por año, lugar, álbum y cámara. Cada fila abre sus fotos.");
         final int nh = Prefs.hidden(this).size();
         Button unhide = btn(nh == 0 ? "No hay fotos ocultas" : "Mostrar las " + nh + " ocultas", R.drawable.ic_visibility, new View.OnClickListener() {
             public void onClick(View v) {
@@ -349,11 +362,25 @@ public class AjustesActivity extends SettingsBase {
         describe(unhide, "Las fotos que has ocultado vuelven a verse en sus álbumes.");
         Button hideAlbum = twoFx("Álbum Ocultas", Extras.HIDE_OCULTAS, "visible", "escondido", R.drawable.ic_visibility_off,
                 "El álbum «Ocultas» sale en la lista de álbumes (si hay fotos ocultas) o se esconde de ella. Las fotos ocultas siguen ocultas.");
-        ce.addView(row(search, virt));
-        ce.addView(row(jump, trips));
+        ce.addView(row(virt, jump));
         ce.addView(row(covers, news));
-        ce.addView(row(dupes, stats));
-        ce.addView(row(hideAlbum, unhide));
+        ce.addView(row(dupes, hideAlbum));
+        ce.addView(row(unhide, stats));
+
+        // --- pantalla de inicio
+        LinearLayout ch = card("Pantalla de inicio", R.drawable.ic_home);
+        homeBgBtn = btn(homeBgLabel(), R.drawable.ic_wallpaper, new View.OnClickListener() {
+            public void onClick(View v) {
+                HomeBgDialog.show(AjustesActivity.this, new Runnable() { public void run() { homeBgBtn.setText(homeBgLabel()); } });
+            }
+        });
+        describe(homeBgBtn, "Un recuerdo de un día como hoy (si no hay, una favorita), un paisaje dibujado o una foto tuya. Para elegir la foto: en un álbum, mantén OK sobre ella y pulsa «Fondo de inicio».");
+        Button search = fx("Buscar", Extras.SEARCH, R.drawable.ic_search,
+                "Botón de búsqueda arriba a la derecha en la pantalla principal: por lugar, álbum, autor o fecha («Zahara», «agosto 2025», «Lola 2024»). El autor sale de la cámara de cada foto: cuantas más cámaras leas en Ayuda y mantenimiento, más fotos encuentra.");
+        Button trips = fx("Viajes", Extras.TRIPS, R.drawable.ic_flight,
+                "Botón «Viajes» en la pantalla principal: agrupa solas las fotos seguidas en el tiempo, con su lugar y fechas.");
+        ch.addView(row(homeBgBtn, null));
+        ch.addView(row(search, trips));
 
         // --- perfiles (panel propio: lista de perfiles y ficha de cada uno)
         profilesCard = card("Perfiles", R.drawable.ic_family);
@@ -361,8 +388,15 @@ public class AjustesActivity extends SettingsBase {
         refreshProfiles();
 
         // --- copiar de otra tele y recarga (ahora en Ayuda y mantenimiento)
-        Button reload = cycInt("Recargar álbumes", Extras.RELOAD, new int[]{0, 6, 12, 24}, new String[]{"no", "cada 6 h", "cada 12 h", "cada 24 h"},
-                R.drawable.ic_refresh, "Mientras la app esté abierta o en el salvapantallas, vuelve a leer los álbumes de Google cada cierto tiempo.");
+        Button reload = cycInt("Recarga automática", Extras.RELOAD, new int[]{0, 6, 12, 24}, new String[]{"no", "cada 6 h", "cada 12 h", "cada 24 h"},
+                R.drawable.ic_schedule, "Mientras la app esté abierta o en el salvapantallas, vuelve a leer los álbumes de Google cada cierto tiempo.");
+        Button reloadNow = btn("Recargar álbumes", R.drawable.ic_refresh, new View.OnClickListener() {
+            public void onClick(View v) {
+                Toast.makeText(AjustesActivity.this, "Recargando los álbumes en segundo plano. Aviso al terminar.", Toast.LENGTH_SHORT).show();
+                SettingsActivity.reload(AjustesActivity.this, true);
+            }
+        });
+        describe(reloadNow, "Vuelve a leer ahora todos los álbumes de Google Fotos y busca otra vez la ubicación de las fotos que no la tienen.");
         Button copyTv = btn("Copiar de otra tele", R.drawable.ic_cast, new View.OnClickListener() {
             public void onClick(View v) { copyFromTvDialog(); }
         });
@@ -378,7 +412,7 @@ public class AjustesActivity extends SettingsBase {
             public void onClick(View v) { Novedades.showLatest(AjustesActivity.this); }
         });
         describe(novBtn, "Lo que ha cambiado en las últimas versiones.");
-        Button upd = btn("Buscar actualización", R.drawable.ic_refresh, new View.OnClickListener() {
+        Button upd = btn("Buscar actualización", R.drawable.ic_sparkle, new View.OnClickListener() {
             public void onClick(View v) { checkUpdate(); }
         });
         describe(upd, "Mira si hay una versión nueva de FotosTV. Si la hay, aquí mismo se ve qué trae y se puede instalar.");
@@ -405,16 +439,17 @@ public class AjustesActivity extends SettingsBase {
         camInfo.setPadding(dp(8), dp(4), dp(8), dp(8));
         cy.addView(row(diag, geoBtn));
         cy.addView(row(rebuild, camBtn));
-        cy.addView(row(copyTv, reload));
+        cy.addView(row(reloadNow, reload));
+        cy.addView(row(copyTv, null));
         cy.addView(geoView);
         cy.addView(camInfo);
         checkUpdate();
 
         // temas a la izquierda, un solo panel a la derecha
-        final LinearLayout[] cards = {cp, cf, ci, cn, cm, cv, ce, profilesCard, cy};
-        String[] names = {"Pase de fotos", "Aspecto del pase", "Información", "Salvapantallas", "Música",
+        final LinearLayout[] cards = {ch, cp, cf, ci, cn, cm, cv, ce, profilesCard, cy};
+        String[] names = {"Pantalla de inicio", "Pase de fotos", "Aspecto del pase", "Información", "Salvapantallas", "Música",
             "Vídeo y caché", "Explorador", "Perfiles", "Ayuda y mantenimiento"};
-        int[] icons = {R.drawable.ic_photo, R.drawable.ic_fullscreen, R.drawable.ic_info, R.drawable.ic_tv,
+        int[] icons = {R.drawable.ic_home, R.drawable.ic_photo, R.drawable.ic_fullscreen, R.drawable.ic_info, R.drawable.ic_tv,
             R.drawable.ic_music, R.drawable.ic_video, R.drawable.ic_albums,
             R.drawable.ic_family, R.drawable.ic_notes};
         panel = new LinearLayout(this);
@@ -436,7 +471,7 @@ public class AjustesActivity extends SettingsBase {
                     ((TopicRow) v).setFocusedLook(has);
                 }
             });
-            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, dp(42));
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, dp(36));
             tl.setMargins(0, 0, 0, dp(2));
             list.addView(tr, tl);
             topics[i] = tr;
@@ -444,6 +479,7 @@ public class AjustesActivity extends SettingsBase {
         cardList = cards;
         ScrollView ls = new ScrollView(this);
         ls.setVerticalScrollBarEnabled(false);
+        ls.setFocusable(false);
         ls.addView(list);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(250), -1);
         lp.setMargins(0, 0, dp(14), 0);
@@ -463,7 +499,9 @@ public class AjustesActivity extends SettingsBase {
         setContentView(root);
         int kt = keepTopic;
         keepTopic = -1;
-        topics[kt >= 0 && kt < topics.length ? kt : 0].requestFocus();
+        final TopicRow first = topics[kt >= 0 && kt < topics.length ? kt : 0];
+        first.requestFocus();
+        first.post(new Runnable() { public void run() { View f = getCurrentFocus(); if (f == null || f instanceof ScrollView) first.requestFocus(); } });
     }
 
     private ScrollView panelScroll;
@@ -688,7 +726,7 @@ public class AjustesActivity extends SettingsBase {
                 boolean head = it[1] == null;
                 t.setText(head ? it[0] : Music.shortName(it[0]));
                 t.setTypeface(head ? Ui.BLACK : Ui.REG);
-                t.setTextColor(head ? 0xFF7FB2FF : (it[1].equals(Prefs.musicRadio(AjustesActivity.this)) ? 0xFF7CE08A : Color.WHITE));
+                t.setTextColor(head ? Ui.TINT : (it[1].equals(Prefs.musicRadio(AjustesActivity.this)) ? 0xFF7CE08A : Color.WHITE));
                 t.setTextSize(TypedValue.COMPLEX_UNIT_SP, head ? 13 : 16);
                 return t;
             }
@@ -874,7 +912,7 @@ public class AjustesActivity extends SettingsBase {
         box.addView(pin);
         new android.app.AlertDialog.Builder(this, android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
             .setTitle("Copiar de otra tele")
-            .setMessage("En la otra tele abre FotosTV (pantalla principal): arriba salen su dirección y su PIN. Los álbumes y ajustes de esta tele se sustituirán por los de aquella."
+            .setMessage("En la otra tele abre FotosTV (pantalla principal): abajo salen su dirección y su PIN. Los álbumes y ajustes de esta tele se sustituirán por los de aquella."
                 + (Prefs.profiles(this).size() > 1 ? " Si aquella usa perfiles, los de esta tele que no estén allí se borrarán." : ""))
             .setView(box)
             .setPositiveButton("Copiar", new android.content.DialogInterface.OnClickListener() {
@@ -1192,6 +1230,15 @@ public class AjustesActivity extends SettingsBase {
     private Button updInstall;
     private View updInstallRow;
     private Updater.Info updAvail;
+    private Button homeBgBtn;
+
+    private String homeBgLabel() { return "Fondo de inicio: " + Home.modeName(this); }
+
+    private String stopLabel() {
+        int m = Prefs.autoStopMin(this);
+        return "Cerrar pase: " + (m == 0 ? "nunca" : m >= 60 ? (m / 60) + (m == 60 ? " hora" : " horas") : m + " min");
+    }
+
     private boolean updBusy;
 
     private void checkUpdate() {
@@ -1307,7 +1354,7 @@ public class AjustesActivity extends SettingsBase {
         ImageView ic = new ImageView(this);
         Ui.showProfileIcon(ic, id);
         GradientDrawable sq = new GradientDrawable();
-        sq.setColor(0xFF22364F);
+        sq.setColor(Ui.SURFACE);
         sq.setCornerRadius(dp(10));
         ic.setBackground(sq);
         ic.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
@@ -1335,7 +1382,7 @@ public class AjustesActivity extends SettingsBase {
         });
         describe(tg, "Con los perfiles, cada persona tiene sus propios álbumes, ajustes, PIN y web de configuración, y puede protegerlos con un código. Al desactivarlos vuelves a «Familia»; los demás se guardan por si los activas otra vez.");
         profilesCard.addView(row(tg, null));
-        TextView t = text(on ? "«Familia» es el perfil de siempre. Los nuevos empiezan vacíos. Se cambia de perfil en la pantalla principal, con el icono junto al QR."
+        TextView t = text(on ? "«Familia» es el perfil de siempre. Los nuevos empiezan vacíos. Se cambia de perfil en la pantalla principal, con el botón de arriba a la derecha."
             : "Activa los perfiles para que cada persona tenga sus álbumes, sus ajustes y, si quiere, un código para entrar.", 13, 0xFFBBD0E6);
         t.setPadding(dp(4), 0, dp(4), dp(10));
         profilesCard.addView(t);
@@ -1364,7 +1411,7 @@ public class AjustesActivity extends SettingsBase {
         GradientDrawable on = new GradientDrawable();
         on.setColor(0x33FFFFFF);
         on.setCornerRadius(dp(10));
-        on.setStroke(dp(3), 0xFF3D8BFD);
+        on.setStroke(dp(3), Ui.ACCENT);
         android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
         bg.addState(new int[]{android.R.attr.state_focused}, on);
         bg.addState(new int[]{}, off);
@@ -1613,7 +1660,7 @@ public class AjustesActivity extends SettingsBase {
         grid.setVerticalSpacing(dp(6));
         grid.setHorizontalSpacing(dp(6));
         grid.setPadding(dp(14), dp(10), dp(14), dp(6));
-        grid.setSelector(new android.graphics.drawable.ColorDrawable(0x663D8BFD));
+        grid.setSelector(new android.graphics.drawable.ColorDrawable(0x66FF6B5E));
         grid.setAdapter(new android.widget.BaseAdapter() {
             public int getCount() { return n + extra; }
             public Object getItem(int i) { return null; }
@@ -1624,7 +1671,7 @@ public class AjustesActivity extends SettingsBase {
                 int res = i < n ? Ui.PROFILE_ICONS[i] : (i == n ? R.drawable.ic_file : R.drawable.ic_delete);
                 v.setImageResource(res);
                 GradientDrawable g = new GradientDrawable();
-                g.setColor(0xFF22364F);
+                g.setColor(Ui.SURFACE);
                 g.setCornerRadius(dp(8));
                 v.setBackground(g);
                 v.setLayoutParams(new android.widget.AbsListView.LayoutParams(dp(52), dp(52)));
@@ -1771,10 +1818,10 @@ public class AjustesActivity extends SettingsBase {
         void setFocusedLook(boolean f) { foc = f; paint(); }
 
         private void paint() {
-            bar.setBackgroundColor(sel ? 0xFF3D8BFD : 0x00000000);
+            bar.setBackgroundColor(sel ? Ui.ACCENT : 0x00000000);
             tv.setTextColor(sel ? Color.WHITE : 0xFF9FB3C8);
             tv.setTypeface(sel ? Ui.BLACK : Ui.REG);
-            ic.setColorFilter(sel ? 0xFF7FB2FF : 0xFF6F86A0);
+            ic.setColorFilter(sel ? Ui.TINT : 0xFF6F86A0);
             if (foc) {
                 GradientDrawable g = new GradientDrawable();
                 g.setColor(0x33FFFFFF);

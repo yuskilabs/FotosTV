@@ -166,6 +166,18 @@ final class FxLogic {
         return out;
     }
 
+    /** «Hoy hace 3 años», con el año del lugar de la foto. */
+    static String yearsAgo(Item it, long now, TimeZone tz) {
+        Calendar a = Calendar.getInstance(tz), b = Calendar.getInstance(it.tz == Item.NO_TZ ? tz : it.zone());
+        a.setTimeInMillis(now);
+        b.setTimeInMillis(it.ts);
+        int n = a.get(Calendar.YEAR) - b.get(Calendar.YEAR);
+        return "Hoy hace " + n + (n == 1 ? " año" : " años");
+    }
+
+    /** Saludo según la hora. */
+    static String greeting(int hour) { return hour >= 6 && hour < 14 ? "Buenos días" : hour >= 14 && hour < 21 ? "Buenas tardes" : "Buenas noches"; }
+
     /** Fotos de esta semana (hasta 3 días antes o después de hoy) de años anteriores. */
     static List<Item> onThisWeek(List<Item> all, long now, TimeZone tz) {
         Calendar today = Calendar.getInstance(tz), c = Calendar.getInstance(tz);

@@ -55,6 +55,10 @@ public class Tests {
         List<Item> l = items(at(2020, 11, 17), at(2020, 11, 19), at(2020, 11, 25), at(2026, 11, 17), 0, at(2019, 11, 14), at(2018, 3, 3));
         eq("hoy: solo el mismo día de años anteriores", FxLogic.onThisDay(l, now, UTC).size(), 1);
         List<Item> w = FxLogic.onThisWeek(l, now, UTC);
+        eq("hoy hace 6 años", FxLogic.yearsAgo(l.get(0), now, UTC), "Hoy hace 6 años");
+        eq("hoy hace 1 año", FxLogic.yearsAgo(items(at(2025, 11, 17)).get(0), now, UTC), "Hoy hace 1 año");
+        eq("saludo de mañana y de tarde", FxLogic.greeting(9) + FxLogic.greeting(14), "Buenos díasBuenas tardes");
+        eq("saludo de noche", FxLogic.greeting(2) + FxLogic.greeting(22), "Buenas nochesBuenas noches");
         eq("semana: 17, 19 y 14 de noviembre", w.size(), 3);
         check("semana: no entra el 25", !w.contains(l.get(2)));
         check("semana: no entra el de este año", !w.contains(l.get(3)));

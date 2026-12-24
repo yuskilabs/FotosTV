@@ -44,7 +44,7 @@ public class PlacesActivity extends Activity {
         Session.mapTitle = null;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF0B1622);
+        root.setBackground(Ui.screenBg());
         int p = dp(28);
         root.setPadding(p, dp(20), p, dp(16));
         title = new TextView(this);
@@ -63,7 +63,7 @@ public class PlacesActivity extends Activity {
         body.setOrientation(LinearLayout.HORIZONTAL);
         list = new ListView(this);
         list.setDivider(null);
-        list.setSelector(new android.graphics.drawable.ColorDrawable(0x553D8BFD));
+        list.setSelector(new android.graphics.drawable.ColorDrawable(0x55FF6B5E));
         list.setItemsCanFocus(false);
         body.addView(list, new LinearLayout.LayoutParams(0, -1, 0.30f));
 

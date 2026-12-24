@@ -464,6 +464,8 @@ final class BrowserActions {
             lb.add(multi ? (isCover ? "Quitar de portadas" : "Añadir a portadas") : "Fijar como portada");
             ic.add(R.drawable.ic_photo);
         }
+        Boolean vid = MetaFetcher.cachedVideo(host, it);
+        if (!isHid && (vid == null || !vid.booleanValue())) { lb.add("Fondo de inicio"); ic.add(R.drawable.ic_home); }
         if (Extras.on(host, Extras.CAPTIONS)) { lb.add("Pie de foto"); ic.add(R.drawable.ic_notes); }
         final String[] labels = lb.toArray(new String[0]);
         final int[] icons = new int[ic.size()];
@@ -521,6 +523,9 @@ final class BrowserActions {
                         if (host.photoGrid != null) ((BaseAdapter) host.photoGrid.getAdapter()).notifyDataSetChanged();
                         host.showToast(a.equals("Quitar de portadas") ? "Quitada de las portadas del álbum."
                                 : multi ? "Añadida a las portadas del álbum (" + host.current.coverKeys.size() + ")." : "Portada del álbum fijada.");
+                    } else if (a.equals("Fondo de inicio")) {
+                        Prefs.sp(host).edit().putString(Extras.HOME_BG, "photo").putString(Extras.HOME_PHOTO, it.key()).commit();
+                        host.showToast("Esta foto es ahora el fondo de la pantalla principal.");
                     } else if (a.equals("Pie de foto")) {
                         Dialogs.askName(host, "Pie de foto (vacío para quitarlo)", Extras.rawCaption(host, it.key()), new Dialogs.NameDone() {
                             public void done(String text) {

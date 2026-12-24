@@ -15,6 +15,13 @@ Pensada para **Android TV** (probada en una Nvidia Shield TV 2017 con Android TV
 
 ## Qué hace
 
+### Pantalla principal
+- **Portada con una foto tuya** a pantalla completa: un recuerdo de un día como hoy (si no hay, una favorita), con su álbum, fecha y lugar; cambia sola cada 45 segundos.
+- **Fondo de inicio** (Ajustes › Pantalla de inicio): un recuerdo, una foto tuya (en un álbum, mantén OK sobre ella y pulsa «Fondo de inicio»), un paisaje distinto cada día o uno fijo entre ocho dibujados: mar, sierra, noche, nieve, campo, lago, desierto y faro.
+- **Botones de uso diario**: Ver pase, Álbumes, Filtrar, Lugares y Viajes. Arriba a la derecha, Buscar, Invitado, Ajustes y el perfil.
+- **Tira «Tus álbumes»** con las portadas: OK abre el álbum y Atrás vuelve a la pantalla principal.
+- Abajo, la dirección y el PIN para configurar desde el móvil; OK enseña el código QR.
+
 ### Ver tus álbumes
 - **Salvapantallas** con fotos y vídeos de uno o varios álbumes compartidos, directamente desde la nube.
 - **Explorador en la tele**: mosaico de álbumes, mosaico de fotos y pantalla completa, como una galería normal.
@@ -34,7 +41,7 @@ Pensada para **Android TV** (probada en una Nvidia Shield TV 2017 con Android TV
 ### Vídeos
 - Empiezan al momento mientras se descargan, con búfer (como en YouTube) y línea de tiempo con tiempo transcurrido y restante.
 - Calidad automática, alta o media (en Fire TV la automática usa 720p).
-- Con la barra azul (▼) se pausa y se salta ±5 s.
+- Con la barra de tiempo seleccionada (▼) se pausa y se salta ±5 s.
 - Sonido opcional y caché de vídeos con límite.
 
 ### Información de cada foto
@@ -63,7 +70,7 @@ Pensada para **Android TV** (probada en una Nvidia Shield TV 2017 con Android TV
 
 ### Invitados
 - Botón **Invitado** con un código QR para que una visita enseñe su álbum de Google Fotos en tu tele al momento, sin tocar tu cuenta ni tus álbumes.
-- Dura 2 horas (puede haber varios a la vez), sale al principio de «Ver álbumes» y, al caducar, se borra todo rastro.
+- Dura 2 horas (puede haber varios a la vez), sale al principio de «Tus álbumes» y, al caducar, se borra todo rastro.
 
 ### Configuración
 - **Pantalla Ajustes** en la tele, con tarjetas por secciones: pase de fotos y su aspecto (orden, tiempo por foto, encuadre, filtro), información en pantalla, música, vídeo y caché, explorador (con las fotos ocultas), perfiles y ayuda y mantenimiento (copiar de otra tele, recarga, ubicaciones, cámaras).
@@ -71,7 +78,7 @@ Pensada para **Android TV** (probada en una Nvidia Shield TV 2017 con Android TV
 - **Copia de seguridad**: exportar e importar, copiando y pegando o con archivo, con álbumes (orden, nombres y portadas), todos los ajustes, todos los perfiles (aunque estén desactivados), fotos ocultas, favoritas, coordenadas ya revisadas y nombres de lugar.
 - **Pulsación larga** en un álbum o foto: menú con iconos (ocultar, información, favoritos, seleccionar, revisar ubicación…).
 - **Cachés con límite** configurable, para no llenar el dispositivo.
-- **Actualización desde la propia app** (botón «Actualizar»).
+- **Actualización desde la propia app** (el botón sale solo cuando hay versión nueva).
 
 ### Dispositivos y extras
 - **Copiar de otra tele** (Ajustes › Ayuda y mantenimiento): trae por la wifi los álbumes y ajustes de otra tele con FotosTV, escribiendo su dirección y su PIN. **Novedades** (Ajustes › Ayuda y mantenimiento): lo que cambió en las últimas versiones. Las cámaras ya leídas de Estadísticas también viajan con la copia.
@@ -113,18 +120,19 @@ Están en **Ajustes**, junto a los demás ajustes y ordenadas por temas (desde l
 - **Más favoritas**: con el orden «inteligente», las favoritas salen tres veces más a menudo.
 
 **Explorador**
-- **Buscar** (barra discreta en la pantalla principal, encima de los botones; se llega subiendo con el mando): por lugar, nombre del álbum, autor o fecha («Zahara», «Lola 2024»). Las fechas admiten rangos («junio-agosto 2026», «2023-2025», «entre 2023 y 2025», «desde 2023», «hasta 2020», «diciembre 2025 a febrero 2026», «del 10 al 20 de agosto 2025»), varios meses («junio julio agosto 2026»), días («15 agosto 2025», «15/08/2025»), épocas («verano 2025», «Navidad», «Semana Santa 2026») y varias fechas a la vez («agosto 2024 y agosto 2025»). El botón «Filtrar por varios datos» abre la pantalla Filtrar. Se lanza con «Buscar» del teclado, Intro, «Siguiente» o el botón «Buscar» de la pantalla; Atrás cierra el teclado y, a la segunda, sale.
+- **Buscar** (se activa en Ajustes › Pantalla de inicio; botón arriba a la derecha en la pantalla principal): por lugar, nombre del álbum, autor o fecha («Zahara», «Lola 2024»). Las fechas admiten rangos («junio-agosto 2026», «2023-2025», «entre 2023 y 2025», «desde 2023», «hasta 2020», «diciembre 2025 a febrero 2026», «del 10 al 20 de agosto 2025»), varios meses («junio julio agosto 2026»), días («15 agosto 2025», «15/08/2025»), épocas («verano 2025», «Navidad», «Semana Santa 2026») y varias fechas a la vez («agosto 2024 y agosto 2025»). El botón «Filtrar por varios datos» abre la pantalla Filtrar. Se lanza con «Buscar» del teclado, Intro, «Siguiente» o el botón «Buscar» de la pantalla; Atrás cierra el teclado y, a la segunda, sale.
 - **Álbumes virtuales**: el resultado de una búsqueda se guarda como álbum (botón «Guardar» del mosaico) y se actualiza solo. Se borran con pulsación larga.
 - **Saltar por fecha**: icono «Fecha» (junto al de «Mapa», arriba a la derecha del mosaico) que abre un calendario mensual: izquierda/derecha cambia de mes (o de año, si lo seleccionas) y al elegir un día se ven solo sus fotos; OK en el mes o en el año muestra todas las de ese mes o año.
-- **Viajes** (botón en la pantalla principal): agrupa solas las fotos hechas en días seguidos, con su lugar y fechas.
+- **Viajes** (se activa en Ajustes › Pantalla de inicio; botón en la pantalla principal): agrupa solas las fotos hechas en días seguidos, con su lugar y fechas.
 - **Varias portadas**: «Añadir a portadas» en varias fotos; cada vez que entras en los álbumes sale una de ellas.
 - **Marcar nuevas**: las fotos añadidas al álbum desde la última vez que lo abriste llevan «NUEVA», y el álbum dice cuántas hay.
 - **Fotos repetidas**: con pulsación larga en un álbum, «Buscar repetidas» marca las casi iguales hechas seguidas para ocultarlas de una vez (se queda la primera de cada grupo).
-- **Estadísticas** (botón en la pantalla principal): fotos por año, lugar, álbum y cámara; cada fila abre sus fotos. El botón **Filtrar** combina año, mes, día, región, localidad, álbum, cámara y autor, eligiendo varios valores en cada uno (dentro de una categoría suman; entre categorías se exige todo), con el número de fotos de cada valor y «Ver fotos (N)»; lo filtrado se guarda como álbum virtual con «Guardar» en el mosaico. En las listas, izquierda/derecha salta a los botones de abajo y vuelve. «Leer cámaras» averigua la cámara de las fotos que aún no la tienen y está en Ajustes › Ayuda y mantenimiento.
+- **Estadísticas** (Ajustes › Explorador): fotos por año, lugar, álbum y cámara; cada fila abre sus fotos.
+- **Filtrar** (botón en la pantalla principal): combina año, mes, día, región, localidad, álbum, cámara y autor, eligiendo varios valores en cada uno (dentro de una categoría suman; entre categorías se exige todo), con el número de fotos de cada valor y «Ver fotos (N)»; lo filtrado se guarda como álbum virtual con «Guardar» en el mosaico. En las listas, izquierda/derecha salta a los botones de abajo y vuelve. «Leer cámaras» averigua la cámara de las fotos que aún no la tienen y está en Ajustes › Ayuda y mantenimiento.
 
 **Perfiles y mantenimiento**
-- **Perfiles**: «Familia» (el de siempre) y los perfiles que añadas en Ajustes → Perfiles, cada uno con sus álbumes, ajustes, PIN y web de configuración; los nuevos empiezan vacíos. En la pantalla principal, a la derecha del QR, hay un icono cuadrado con el nombre del perfil en uso; al pulsarlo se abre una ventana pequeña con los perfiles (icono y nombre) para elegir uno, y cambian el QR y el PIN. «Familia» lleva un icono de familia y los demás, uno de una sola persona (cambiable). El icono se elige de una muestra o con una foto de un archivo (también desde la web del móvil, donde además se cambia el nombre del perfil en uso). Cada perfil puede llevar un **código de 4 cifras** (se pone en Perfiles, con el mando: arriba/abajo cambian la cifra, derecha avanza, OK confirma) que se pide al pasar a ese perfil. Si se olvida, se quita desde la web del móvil con el PIN de la tele, en «Perfil en uso» (también el de los perfiles que no están en uso). La copia de seguridad incluye todos los perfiles, con su nombre, icono y código (solo la huella). **Compartir álbumes**: en Perfiles, el botón «Compartir» de cada perfil elige en qué otros perfiles se ven sus álbumes (lista, pase, salvapantallas, búsquedas), con el nombre del perfil junto al título; son de solo lectura, lo que un perfil oculta no se ve en ningún sitio y, al quitarlo, cada perfil vuelve a lo suyo. Varios perfiles pueden compartir con el mismo y se juntan. Cada perfil puede ocultar o mostrar en su pase y salvapantallas un álbum que le comparten (menú del álbum), sin cambiar nada en el perfil del dueño.
-- **Recargar álbumes** (Ajustes › Ayuda y mantenimiento): cada 6, 12 o 24 horas vuelve a leer los álbumes de Google mientras la app o el salvapantallas estén en marcha.
+- **Perfiles**: «Familia» (el de siempre) y los perfiles que añadas en Ajustes → Perfiles, cada uno con sus álbumes, ajustes, PIN y web de configuración; los nuevos empiezan vacíos. En la pantalla principal, arriba a la derecha, está el perfil en uso; al pulsarlo se abre una ventana pequeña con los perfiles (icono y nombre) para elegir uno, y cambian el QR y el PIN. «Familia» lleva un icono de familia y los demás, uno de una sola persona (cambiable). El icono se elige de una muestra o con una foto de un archivo (también desde la web del móvil, donde además se cambia el nombre del perfil en uso). Cada perfil puede llevar un **código de 4 cifras** (se pone en Perfiles, con el mando: arriba/abajo cambian la cifra, derecha avanza, OK confirma) que se pide al pasar a ese perfil. Si se olvida, se quita desde la web del móvil con el PIN de la tele, en «Perfil en uso» (también el de los perfiles que no están en uso). La copia de seguridad incluye todos los perfiles, con su nombre, icono y código (solo la huella). **Compartir álbumes**: en Perfiles, el botón «Compartir» de cada perfil elige en qué otros perfiles se ven sus álbumes (lista, pase, salvapantallas, búsquedas), con el nombre del perfil junto al título; son de solo lectura, lo que un perfil oculta no se ve en ningún sitio y, al quitarlo, cada perfil vuelve a lo suyo. Varios perfiles pueden compartir con el mismo y se juntan. Cada perfil puede ocultar o mostrar en su pase y salvapantallas un álbum que le comparten (menú del álbum), sin cambiar nada en el perfil del dueño.
+- **Recargar álbumes** (Ajustes › Ayuda y mantenimiento): los vuelve a leer en el momento. **Recarga automática**: cada 6, 12 o 24 horas vuelve a leer los álbumes de Google mientras la app o el salvapantallas estén en marcha.
 - **Ayuda y mantenimiento** (Ajustes): **Buscar actualización** (si hay una nueva, enseña aquí mismo qué trae y un botón para instalarla; si no, «Última versión»), Novedades, Diagnóstico, Revisar ubicaciones, Rehacer nombres y Leer cámaras.
 
 ## Instalación
@@ -151,15 +159,15 @@ Opcional, para que sobreviva a las actualizaciones de la app (Android desactiva 
 adb shell pm grant com.yuskilabs.fotostv android.permission.WRITE_SECURE_SETTINGS
 ```
 
-Después, en la pantalla principal, el botón **Inicio automático** elige el tiempo (1, 2, 5, 10, 15 o 30 minutos). Si falta algún permiso, la propia app muestra los pasos y los comandos con la IP de tu tele. El tiempo de FotosTV debe ser menor que el del reposo de la Fire TV. El servicio solo observa que se pulsa una tecla: no lee la pantalla ni guarda nada.
+Después, en Ajustes › Salvapantallas, el botón **Inicio automático** elige el tiempo (1, 2, 5, 10, 15 o 30 minutos). Si falta algún permiso, la propia app muestra los pasos y los comandos con la IP de tu tele. El tiempo de FotosTV debe ser menor que el del reposo de la Fire TV. El servicio solo observa que se pulsa una tecla: no lee la pantalla ni guarda nada.
 
-El botón **Cerrar pase** (5, 10, 15 o 30 min, 1 h, 2 h, nunca; 10 min por defecto) cierra el pase si nadie toca el mando, para no dejar la pantalla encendida si la tele se apaga. Las flechas y OK reinician la cuenta. Una vez cerrado así, el inicio automático no vuelve a abrir el pase hasta que abras la app (se recuerda aunque Android reinicie FotosTV, hasta 12 horas).
+El botón **Cerrar pase** (Ajustes › Salvapantallas; 5, 10, 15 o 30 min, 1 h, 2 h, nunca; 10 min por defecto) cierra el pase si nadie toca el mando, para no dejar la pantalla encendida si la tele se apaga. Las flechas y OK reinician la cuenta. Una vez cerrado así, el inicio automático no vuelve a abrir el pase hasta que abras la app (se recuerda aunque Android reinicie FotosTV, hasta 12 horas).
 
 Para quitar el inicio automático: `adb shell settings put secure enabled_accessibility_services ""` (esto también desactiva el resto de servicios de accesibilidad).
 
 ### Elegir FotosTV como salvapantallas
 
-- **Android TV / Google TV**: botón **«Elegir salvapantallas»** de la app, o Ajustes → Preferencias del dispositivo → Salvapantallas.
+- **Android TV / Google TV**: botón **«Elegir salvapantallas»** (Ajustes › Salvapantallas de la app), o Ajustes → Preferencias del dispositivo → Salvapantallas.
 - **Fire TV**: Amazon no permite elegir salvapantallas de terceros en los ajustes. Se puede activar por ADB (en algunas versiones de Fire OS no funciona o se revierte):
 
   ```
@@ -171,7 +179,7 @@ Para quitar el inicio automático: `adb shell settings put secure enabled_access
 ### Añadir álbumes
 
 1. En el móvil, abre el álbum en Google Fotos → **Compartir** → **Crear enlace** y copia el enlace.
-2. En la pantalla principal de FotosTV aparece una dirección del tipo `http://192.168.1.x:8080`. Ábrela en el móvil (misma wifi).
+2. En la pantalla principal de FotosTV, abajo, aparece una dirección del tipo `http://192.168.1.x:8080`. Ábrela en el móvil (misma wifi).
 3. Pega el enlace en **Añadir álbum**, o varios enlaces (uno por línea) en **Añadir varios álbumes a la vez**.
 
 Los álbumes se añaden al instante, sin pulsar «Guardar». Se pueden ordenar a mano con «Subir» / «Bajar» (y «Guardar»), o automáticamente por la fecha de la última foto de cada álbum. El resto de ajustes (orden, tiempo por foto, encuadre, vídeos, información en pantalla, música, ubicaciones, fotos ocultas y caché) se hacen en la pantalla **Ajustes** de la tele.
@@ -212,7 +220,7 @@ En la página web del móvil, «Exportar» copia al portapapeles (o «Exportar a
 
 ### Actualizar
 
-Pantalla principal → **Actualizar**. Compara con la última versión publicada en este repositorio, muestra las novedades y descarga la APK. Android pedirá confirmar la instalación y, si hace falta, permitir a FotosTV «instalar apps desconocidas».
+Cuando hay una versión nueva sale el botón **Actualizar a la…** abajo en la pantalla principal; también está en Ajustes › Ayuda y mantenimiento › **Buscar actualización**. Compara con la última versión publicada en este repositorio, muestra las novedades y descarga la APK. Android pedirá confirmar la instalación y, si hace falta, permitir a FotosTV «instalar apps desconocidas».
 GitHub tarda unos minutos en refrescar los archivos tras publicar una versión, así que conviene esperar unos 5 minutos. Tras actualizar, la app intenta abrirse sola; Android puede impedirlo en algunos dispositivos.
 Todas las APK deben ir firmadas con la misma clave para que Android acepte la actualización encima de la instalada.
 
@@ -239,7 +247,8 @@ AndroidManifest.xml
 build.sh
 res/                         iconos, banner y textos
 src/com/yuskilabs/fotostv/
-  SettingsActivity           pantalla principal
+  SettingsActivity, Home, HomeBgDialog   pantalla principal: diseño, datos (fondo y tira de álbumes) y ventana «Fondo de inicio»
+  IdleSetup                  «Inicio automático»: tiempos, permiso y ayuda
   BrowserActivity            explorador de álbumes (mosaicos)
   Entry, Tile, BrowseUtil, BusyBar, DupeScan, EntryOps, Dialogs, BrowserUi, Tiles, BrowserActions   piezas del explorador: álbum, casilla, funciones sueltas, aviso de trabajo, búsqueda de repetidas, operaciones con los álbumes, diálogos, construcción de la pantalla y acciones (menús, selección, mover, borrar)
   PlayerActivity             visor y pase desde el explorador

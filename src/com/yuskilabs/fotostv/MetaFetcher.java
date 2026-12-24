@@ -448,7 +448,7 @@ class MetaFetcher {
             o.put("make", d.make); o.put("model", d.model); o.put("exp", d.exposure); o.put("f", d.fnum);
             o.put("iso", d.iso); o.put("foc", d.focal); o.put("w", d.w); o.put("h", d.h);
             m.edit().putString(k, o.toString()).apply();
-            try { if (ex != null && Extras.on(c, Extras.STATS)) GeoIndex.get(c).putCam(it.key(), GeoIndex.camName(d.make, d.model)); } catch (Throwable ignored) { }
+            try { if (ex != null) GeoIndex.get(c).putCam(it.key(), GeoIndex.camName(d.make, d.model)); } catch (Throwable ignored) { }
         } catch (Throwable ignored) { }
         return d;
     }

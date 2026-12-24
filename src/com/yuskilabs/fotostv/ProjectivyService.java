@@ -172,7 +172,7 @@ public class ProjectivyService extends Service {
     }
 
     /** Proporción ancho/alto (se mira una miniatura minúscula y se recuerda). */
-    private static float ratio(Context c, Item it) {
+    static float ratio(Context c, Item it) {
         SharedPreferences m = Prefs.meta(c);
         String k = "pr_" + it.key();
         float r = m.getFloat(k, 0f);

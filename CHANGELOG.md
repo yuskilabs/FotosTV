@@ -3,6 +3,16 @@
 Todas las versiones de FotosTV, de la más reciente a la más antigua.
 El formato sigue la idea de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## 9.0
+Diseño nuevo en toda la app.
+- Pantalla principal: una foto tuya a pantalla completa (un recuerdo de un día como hoy o, si no hay, una favorita), con su álbum, fecha y lugar. Debajo, los botones de uso diario y una tira con las portadas de tus álbumes para entrar directamente.
+- Fondo de inicio (Ajustes › Pantalla de inicio): un recuerdo, una foto tuya, un paisaje distinto cada día o uno fijo entre ocho dibujados (mar, sierra, noche, nieve, campo, lago, desierto y faro). Para elegir tu foto: en un álbum, mantén OK sobre ella y pulsa «Fondo de inicio».
+- «Filtrar» pasa a la pantalla principal y «Estadísticas» a Ajustes › Explorador, sin tener que activarla.
+- «Inicio automático» y «Cerrar pase» están ahora en Ajustes › Salvapantallas, y «Recargar álbumes» en Ajustes › Ayuda y mantenimiento. «Actualizar» sale abajo en la pantalla principal solo cuando hay versión nueva.
+- «Buscar», «Invitado», «Ajustes» y el perfil están arriba a la derecha. La dirección y el PIN para el móvil, abajo: OK enseña el código QR.
+- Colores del logo en vez del azul, y botones, tarjetas y miniaturas con esquinas redondeadas en todas las pantallas.
+- La cámara de las fotos nuevas se lee siempre a la vez que su ubicación, para poder filtrar por cámara y autor.
+
 ## 8.2
 Versión de arreglos: se corrigen los 59 fallos de la auditoría de la 8.1.1.
 - Pase y vídeo: en pausa o con la ficha abierta ya no se corta el vídeo ni entra otra foto por delante. «Sin repetir» no repite, «Al despertar: seguir» funciona también con orden al azar, y al volver atrás a un vídeo a medio bajar se ve sin esperar. Play siempre pone en marcha y Pausa siempre para.
