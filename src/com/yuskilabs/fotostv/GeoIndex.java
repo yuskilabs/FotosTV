@@ -111,6 +111,14 @@ class GeoIndex extends SQLiteOpenHelper {
         return m;
     }
 
+    /** Clave → {lat, lon} de todas las fotos con ubicación. */
+    HashMap<String, double[]> posMap() {
+        HashMap<String, double[]> m = new HashMap<String, double[]>();
+        Cursor q = getReadableDatabase().rawQuery("SELECT k, lat, lon FROM photos WHERE st=" + GPS, null);
+        try { while (q.moveToNext()) m.put(q.getString(0), new double[]{q.getDouble(1), q.getDouble(2)}); } finally { q.close(); }
+        return m;
+    }
+
     static String cell(double lat, double lon) { return String.format(Locale.US, "%.2f,%.2f", lat, lon); }
 
     /** Claves ya registradas (con GPS definitivo, o sin GPS mirado hace menos de una semana). */

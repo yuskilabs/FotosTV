@@ -123,9 +123,6 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
         main.add(pill("Lugares", R.drawable.ic_place, false, new View.OnClickListener() {
             public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, PlacesActivity.class)); }
         }));
-        if (Extras.on(this, Extras.TRIPS)) main.add(pill("Viajes", R.drawable.ic_flight, false, new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, TripsActivity.class)); }
-        }));
         for (View v : main) {
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(46));
             p.setMargins(0, 0, dp(12), 0);
@@ -673,7 +670,7 @@ public class SettingsActivity extends Activity implements WebConfigServer.Listen
 
     /** Qué botones extra hay que enseñar (si cambia al volver de Ajustes, la pantalla se rehace). */
     private String extrasSig() {
-        return Extras.on(this, Extras.SEARCH) + "," + Extras.on(this, Extras.TRIPS)
+        return Extras.on(this, Extras.SEARCH)
                 + "," + Prefs.profilesOn(this) + "," + Prefs.profile(this) + "," + Prefs.profiles(this).size()
                 + "," + Home.mode(this) + "," + Extras.str(this, Extras.HOME_PHOTO, "")
                 + "," + Prefs.profileName(this, Prefs.profile(this)) + "," + Prefs.profileIconIdx(this, Prefs.profile(this))

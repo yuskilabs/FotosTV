@@ -28,7 +28,7 @@ App Android TV / Fire TV / Shield que muestra álbumes compartidos de Google Fot
 - Java 8, **sin lambdas ni AndroidX**; minSdk 21, targetSdk 23.
 - Iconos: vectores `res/drawable/ic_*.xml` (los nuevos con viewport 24).
 - `build.sh` genera `appassets/novedades.txt` a partir de las 8 últimas secciones de `CHANGELOG.md`.
-- Pruebas: lógica pura en `FxLogic` probada en JVM con `tools/test/Tests.java` (`tools/test/run.sh`, 129 comprobaciones). Lo que dependa de Android no se prueba así.
+- Pruebas: lógica pura en `FxLogic` probada en JVM con `tools/test/Tests.java` (`tools/test/run.sh`, 139 comprobaciones). Lo que dependa de Android no se prueba así.
 
 ## Mapa del código (`src/com/yuskilabs/fotostv/`)
 
@@ -51,7 +51,7 @@ App Android TV / Fire TV / Shield que muestra álbumes compartidos de Google Fot
 - El fondo de Projectivy y las sugerencias de búsqueda se mantienen como están.
 - La cámara/autor de las marcas de agua se decide por reglas editables en la web.
 
-- Diseño 9.0 (elegido por el dueño): portada con un recuerdo a pantalla completa, colores del logo (constantes en `Ui`: `ACCENT`, `SURFACE`, `CARD`…, `Ui.focused` para lo seleccionado), sin azul y con esquinas redondeadas. «Filtrar» va en la principal y «Estadísticas» en Ajustes. Los paisajes (`res/drawable-nodpi/bg_*.webp`) salen de `tools/fondos.py`.
+- Diseño 9.0 (elegido por el dueño): portada con un recuerdo a pantalla completa, colores del logo (constantes en `Ui`: `ACCENT`, `SURFACE`, `CARD`…, `Ui.focused` para lo seleccionado), sin azul y con esquinas redondeadas. «Filtrar» va en la principal y «Estadísticas» y «Viajes» en Ajustes › Explorador. «Viajes» solo enseña fotos de lejos de casa (`FxLogic.homeOf`, `awayTrips`). Los paisajes (`res/drawable-nodpi/bg_*.webp`) salen de `tools/fondos.py`.
 
 ## Pendiente (solo si el dueño lo pide)
 

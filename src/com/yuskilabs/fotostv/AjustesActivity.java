@@ -365,7 +365,12 @@ public class AjustesActivity extends SettingsBase {
         ce.addView(row(virt, jump));
         ce.addView(row(covers, news));
         ce.addView(row(dupes, hideAlbum));
-        ce.addView(row(unhide, stats));
+        Button trips = btn("Viajes", R.drawable.ic_flight, new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(AjustesActivity.this, TripsActivity.class)); }
+        });
+        describe(trips, "Agrupa solas las fotos hechas lejos de casa, con su lugar y fechas. Las de cerca de casa no salen.");
+        ce.addView(row(stats, trips));
+        ce.addView(row(unhide, null));
 
         // --- pantalla de inicio
         LinearLayout ch = card("Pantalla de inicio", R.drawable.ic_home);
@@ -377,10 +382,7 @@ public class AjustesActivity extends SettingsBase {
         describe(homeBgBtn, "Un recuerdo de un día como hoy (si no hay, una favorita), un paisaje dibujado o una foto tuya. Para elegir la foto: en un álbum, mantén OK sobre ella y pulsa «Fondo de inicio».");
         Button search = fx("Buscar", Extras.SEARCH, R.drawable.ic_search,
                 "Botón de búsqueda arriba a la derecha en la pantalla principal: por lugar, álbum, autor o fecha («Zahara», «agosto 2025», «Lola 2024»). El autor sale de la cámara de cada foto: cuantas más cámaras leas en Ayuda y mantenimiento, más fotos encuentra.");
-        Button trips = fx("Viajes", Extras.TRIPS, R.drawable.ic_flight,
-                "Botón «Viajes» en la pantalla principal: agrupa solas las fotos seguidas en el tiempo, con su lugar y fechas.");
-        ch.addView(row(homeBgBtn, null));
-        ch.addView(row(search, trips));
+        ch.addView(row(homeBgBtn, search));
 
         // --- perfiles (panel propio: lista de perfiles y ficha de cada uno)
         profilesCard = card("Perfiles", R.drawable.ic_family);

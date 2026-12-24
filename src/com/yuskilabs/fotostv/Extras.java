@@ -57,7 +57,8 @@ final class Extras {
     static final String SEARCH = "fx_search";          // botón «Buscar»
     static final String VIRTUAL = "fx_virtual";        // álbumes virtuales (búsquedas guardadas)
     static final String DATE_JUMP = "fx_dateJump";     // botón «Fecha» en los mosaicos
-    static final String TRIPS = "fx_trips";            // botón «Viajes»
+    static final String TRIP_HOME = "fx_tripHome";     // «Viajes»: localidad donde está la casa ("" = se deduce de las fotos)
+    static final String TRIP_KM = "fx_tripKm";         // «Viajes»: a partir de cuántos kilómetros de casa cuenta (0 = 30)
     static final String MULTI_COVER = "fx_multiCover"; // varias portadas por álbum
     static final String NEW_BADGE = "fx_new";          // marcar fotos nuevas
     static final String DUPES = "fx_dupes";            // buscar fotos repetidas

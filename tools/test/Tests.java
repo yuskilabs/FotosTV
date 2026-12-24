@@ -43,12 +43,51 @@ public class Tests {
         return FilterData.encode(s);
     }
 
+    /** Añade n fotos seguidas (una por minuto) hechas en «p» (null = sin ubicación). */
+    static void trip(List<Item> l, Map<String, double[]> pos, long t, int id, int n, double[] p) {
+        for (int i = 0; i < n; i++) {
+            Item it = new Item("https://x/v" + t + "_" + id + "_" + i, t + i * 60000L);
+            l.add(it);
+            if (p != null) pos.put(it.key(), p);
+        }
+    }
+
     public static void main(String[] a) {
         // ---- modo noche
         check("noche 22-8 a las 23", FxLogic.inWindow("22-8", 23));
         check("noche 22-8 a las 3", FxLogic.inWindow("22-8", 3));
         check("noche 22-8 a las 12", !FxLogic.inWindow("22-8", 12));
         check("noche off", !FxLogic.inWindow("off", 23));
+
+        // ---- viajes: casa y fotos de lejos
+        double[] casa = {36.43, -5.15}, lejos = {36.13, -5.85}, playa = {28.1, -16.7};
+        List<Item> tv = new ArrayList<Item>();
+        Map<String, double[]> tp = new HashMap<String, double[]>();
+        for (int m = 1; m <= 8; m++) trip(tv, tp, at(2025, m, 5), 0, 2, casa);                 // casa: pocas fotos, pero en muchos meses
+        for (int d = 1; d <= 28; d++) trip(tv, tp, at(2025, 7, d) + 3600000L, 0, 3, playa);    // veraneo largo: muchos días en un mes
+        double[] hm = FxLogic.homeOf(tv, tp);
+        check("casa: gana la zona con más meses, no el veraneo", hm != null && FxLogic.km(hm, casa) < 1);
+        check("casa: sin meses suficientes, no se sabe", FxLogic.homeOf(tv.subList(0, 6), tp) == null);
+        check("distancia Estepona a Zahara, unos 70 km", Math.abs(FxLogic.km(casa, lejos) - 71) < 3);
+        List<Item> vv = new ArrayList<Item>();
+        Map<String, double[]> ap = new HashMap<String, double[]>();
+        long d0 = at(2025, 10, 10), hr = 3600000L;
+        trip(vv, ap, d0, 0, 4, casa);
+        trip(vv, ap, d0 + 5 * hr, 1, 5, lejos);
+        trip(vv, ap, d0 + 11 * hr, 2, 3, null);          // sin ubicación, en medio del viaje
+        trip(vv, ap, d0 + 20 * hr, 3, 5, lejos);
+        trip(vv, ap, d0 + 27 * hr, 4, 2, null);          // sin ubicación, al final
+        trip(vv, ap, d0 + 30 * hr, 5, 6, casa);
+        trip(vv, ap, d0 + 36 * hr, 6, 5, playa);         // otra salida, tras pasar por casa
+        List<FxLogic.Trip> tr = FxLogic.awayTrips(vv, ap, new HashMap<String, String>(), casa, 30, 30 * hr, 5);
+        eq("viajes: pasar por casa los separa", tr.size(), 2);
+        eq("viajes: entran las de en medio sin ubicación, no las del final ni las de casa", tr.get(1).items.size(), 13);
+        eq("viajes: el más reciente primero", tr.get(0).items.size(), 5);
+        eq("viajes: con 100 km de margen, solo el lejano", FxLogic.awayTrips(vv, ap, new HashMap<String, String>(), casa, 100, 30 * hr, 5).size(), 1);
+        eq("viajes: mínimo de fotos", FxLogic.awayTrips(vv, ap, new HashMap<String, String>(), casa, 30, 30 * hr, 10).size(), 1);
+        trip(vv, ap, d0 + 6 * hr, 7, 2, casa);       // fotos de quien se quedó en casa, en pleno viaje
+        eq("viajes: las fotos de quien se quedó en casa no parten el viaje", FxLogic.awayTrips(vv, ap, new HashMap<String, String>(), casa, 30, 30 * hr, 5).get(1).items.size(), 13);
+        eq("viajes: empieza en la primera foto de fuera", tr.get(1).start, d0 + 5 * hr);
 
         // ---- recuerdos de hoy y de la semana
         long now = at(2026, 11, 17);

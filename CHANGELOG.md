@@ -3,6 +3,11 @@
 Todas las versiones de FotosTV, de la más reciente a la más antigua.
 El formato sigue la idea de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## 9.1
+- «Viajes» ya no junta las fotos de cada día: solo salen las hechas lejos de casa. La casa se deduce de tus fotos (la zona donde haces fotos en más meses distintos) y se puede cambiar con el botón «Casa».
+- El botón «A más de» elige desde qué distancia de casa cuenta como viaje: 15, 30, 50 o 100 km (30 al empezar). Pasar por casa y salir a otro sitio cuenta como otro viaje.
+- «Viajes» pasa de la pantalla principal a Ajustes › Explorador, junto a «Estadísticas», y ya no hay que activarlo.
+
 ## 9.0
 Diseño nuevo en toda la app.
 - Pantalla principal: una foto tuya a pantalla completa (un recuerdo de un día como hoy o, si no hay, una favorita), con su álbum, fecha y lugar. Debajo, los botones de uso diario y una tira con las portadas de tus álbumes para entrar directamente.

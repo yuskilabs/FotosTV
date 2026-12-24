@@ -18,7 +18,7 @@ Pensada para **Android TV** (probada en una Nvidia Shield TV 2017 con Android TV
 ### Pantalla principal
 - **Portada con una foto tuya** a pantalla completa: un recuerdo de un día como hoy (si no hay, una favorita), con su álbum, fecha y lugar; cambia sola cada 45 segundos.
 - **Fondo de inicio** (Ajustes › Pantalla de inicio): un recuerdo, una foto tuya (en un álbum, mantén OK sobre ella y pulsa «Fondo de inicio»), un paisaje distinto cada día o uno fijo entre ocho dibujados: mar, sierra, noche, nieve, campo, lago, desierto y faro.
-- **Botones de uso diario**: Ver pase, Álbumes, Filtrar, Lugares y Viajes. Arriba a la derecha, Buscar, Invitado, Ajustes y el perfil.
+- **Botones de uso diario**: Ver pase, Álbumes, Filtrar y Lugares. Arriba a la derecha, Buscar, Invitado, Ajustes y el perfil.
 - **Tira «Tus álbumes»** con las portadas: OK abre el álbum y Atrás vuelve a la pantalla principal.
 - Abajo, la dirección y el PIN para configurar desde el móvil; OK enseña el código QR.
 
@@ -123,7 +123,7 @@ Están en **Ajustes**, junto a los demás ajustes y ordenadas por temas (desde l
 - **Buscar** (se activa en Ajustes › Pantalla de inicio; botón arriba a la derecha en la pantalla principal): por lugar, nombre del álbum, autor o fecha («Zahara», «Lola 2024»). Las fechas admiten rangos («junio-agosto 2026», «2023-2025», «entre 2023 y 2025», «desde 2023», «hasta 2020», «diciembre 2025 a febrero 2026», «del 10 al 20 de agosto 2025»), varios meses («junio julio agosto 2026»), días («15 agosto 2025», «15/08/2025»), épocas («verano 2025», «Navidad», «Semana Santa 2026») y varias fechas a la vez («agosto 2024 y agosto 2025»). El botón «Filtrar por varios datos» abre la pantalla Filtrar. Se lanza con «Buscar» del teclado, Intro, «Siguiente» o el botón «Buscar» de la pantalla; Atrás cierra el teclado y, a la segunda, sale.
 - **Álbumes virtuales**: el resultado de una búsqueda se guarda como álbum (botón «Guardar» del mosaico) y se actualiza solo. Se borran con pulsación larga.
 - **Saltar por fecha**: icono «Fecha» (junto al de «Mapa», arriba a la derecha del mosaico) que abre un calendario mensual: izquierda/derecha cambia de mes (o de año, si lo seleccionas) y al elegir un día se ven solo sus fotos; OK en el mes o en el año muestra todas las de ese mes o año.
-- **Viajes** (se activa en Ajustes › Pantalla de inicio; botón en la pantalla principal): agrupa solas las fotos hechas en días seguidos, con su lugar y fechas.
+- **Viajes** (Ajustes › Explorador): agrupa solas las fotos hechas lejos de casa, con su lugar y fechas. La casa se deduce de las fotos (la zona con fotos en más meses distintos) o se elige con el botón «Casa»; «A más de» fija la distancia (15, 30, 50 o 100 km). Las fotos sin ubicación solo entran si están entre otras del mismo viaje.
 - **Varias portadas**: «Añadir a portadas» en varias fotos; cada vez que entras en los álbumes sale una de ellas.
 - **Marcar nuevas**: las fotos añadidas al álbum desde la última vez que lo abriste llevan «NUEVA», y el álbum dice cuántas hay.
 - **Fotos repetidas**: con pulsación larga en un álbum, «Buscar repetidas» marca las casi iguales hechas seguidas para ocultarlas de una vez (se queda la primera de cada grupo).

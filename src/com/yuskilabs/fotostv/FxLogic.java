@@ -644,6 +644,90 @@ final class FxLogic {
         return out;
     }
 
+    /** Distancia en kilómetros entre dos puntos {lat, lon}. */
+    static double km(double[] a, double[] b) {
+        double r = Math.PI / 180, dy = (b[0] - a[0]) * r, dx = (b[1] - a[1]) * r;
+        double h = Math.sin(dy / 2) * Math.sin(dy / 2) + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dx / 2) * Math.sin(dx / 2);
+        return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+    }
+
+    static final int HOME_MONTHS = 4;
+
+    /**
+     * Dónde está la casa, según las fotos: la zona (unos 5 km) con fotos en más meses distintos y, a igualdad, en más días.
+     * Los meses separan la casa de un veraneo largo, que junta muchos días en uno o dos meses. null si no hay ninguna
+     * zona con fotos en al menos HOME_MONTHS meses.
+     */
+    static double[] homeOf(List<Item> items, Map<String, double[]> pos) {
+        Map<String, java.util.Set<Integer>> days = new HashMap<String, java.util.Set<Integer>>(), months = new HashMap<String, java.util.Set<Integer>>();
+        Map<String, double[]> sum = new HashMap<String, double[]>();
+        for (Item it : items) {
+            double[] p = it.ts > 0 ? pos.get(it.key()) : null;
+            if (p == null) continue;
+            String c = Math.round(p[0] * 20) + "," + Math.round(p[1] * 20);
+            if (!days.containsKey(c)) {
+                days.put(c, new java.util.HashSet<Integer>());
+                months.put(c, new java.util.HashSet<Integer>());
+                sum.put(c, new double[3]);
+            }
+            Calendar k = Calendar.getInstance(it.zone());
+            k.setTimeInMillis(it.ts);
+            int m = k.get(Calendar.YEAR) * 12 + k.get(Calendar.MONTH);
+            months.get(c).add(m);
+            days.get(c).add(m * 32 + k.get(Calendar.DAY_OF_MONTH));
+            double[] s = sum.get(c);
+            s[0] += p[0]; s[1] += p[1]; s[2]++;
+        }
+        String best = null;
+        for (String c : days.keySet()) {
+            if (best == null) { best = c; continue; }
+            int d = months.get(c).size() - months.get(best).size();
+            if (d == 0) d = days.get(c).size() - days.get(best).size();
+            if (d == 0) d = best.compareTo(c);
+            if (d > 0) best = c;
+        }
+        if (best == null || months.get(best).size() < HOME_MONTHS) return null;
+        double[] s = sum.get(best);
+        return new double[]{s[0] / s[2], s[1] / s[2]};
+    }
+
+    /**
+     * Viajes de verdad: solo fotos hechas a más de «km» de casa. Más de «gapMs» sin fotos o pasar por casa y salir a otro sitio acaban el
+     * viaje. Si se sigue en el mismo sitio, las fotos de casa son de quien se quedó allí y no lo parten. Las que no tienen ubicación entran si están entre dos de fuera del mismo viaje. Del más reciente al más antiguo.
+     */
+    static List<Trip> awayTrips(List<Item> items, Map<String, double[]> pos, Map<String, String> placeOf, double[] home, double km, long gapMs, int minPhotos) {
+        List<Item> l = new ArrayList<Item>();
+        for (Item it : items) if (it.ts > 0) l.add(it);
+        Collections.sort(l, new Comparator<Item>() {
+            public int compare(Item a, Item b) { return Long.compare(a.ts, b.ts); }
+        });
+        List<Trip> out = new ArrayList<Trip>();
+        List<Item> wait = new ArrayList<Item>();       // sin ubicación, a la espera de la siguiente foto de fuera
+        Trip cur = null;
+        long last = 0;
+        double[] at = home;                            // dónde se hizo la última de fuera
+        boolean back = false;                          // se ha visto una foto de casa desde la última de fuera
+        for (Item it : l) {
+            if (cur != null && it.ts - last > gapMs) cur = null;
+            last = it.ts;
+            double[] p = pos.get(it.key());
+            if (p == null) { if (cur != null) wait.add(it); continue; }
+            if (km(home, p) <= km) { back = true; continue; }
+            if (cur != null && back && it.ts - cur.end > 4 * 3600000L && km(at, p) > km) cur = null;
+            back = false;
+            if (cur == null) { cur = new Trip(); cur.start = it.ts; out.add(cur); }
+            else cur.items.addAll(wait);
+            wait.clear();
+            cur.items.add(it);
+            cur.end = it.ts;
+            at = p;
+        }
+        List<Trip> res = new ArrayList<Trip>();
+        for (Trip t : out) if (t.items.size() >= minPhotos) { t.title = tripTitle(t, placeOf); res.add(t); }
+        Collections.reverse(res);
+        return res;
+    }
+
     private static String tripTitle(Trip t, Map<String, String> placeOf) {
         Map<String, Integer> towns = new HashMap<String, Integer>(), regions = new HashMap<String, Integer>();
         int located = 0;
