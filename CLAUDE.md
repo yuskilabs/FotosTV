@@ -5,8 +5,8 @@ App Android TV / Fire TV / Shield que muestra álbumes compartidos de Google Fot
 ## Reglas de trabajo (obligatorias)
 
 - Hablar siempre en **español**, conciso y sin jerga.
-- **No compilar, publicar ni hacer commit hasta que el dueño diga «compila».** Mientras tanto se acumulan los cambios pedidos en el código sin tocar el APK ni el repo publicado. Para comprobar la sintaxis sí se puede usar solo `javac` (script de comprobación: `aapt` para generar R + `javac -source 8 -target 8 -bootclasspath $SDK` sobre `src` y `build/gen`, sin dex ni firma).
-- Al decir «compila»: `./tools/test/run.sh` (pruebas) → `./build.sh` → `python3 tools/publish.py` → `git add -A` → comprobar que `git ls-files | grep -c keystore` da 0 → commit + push → enviar el APK.
+- **Compilar y publicar siempre tras hacer los cambios pedidos, sin esperar «compila» ni pedir permiso** (regla del dueño, 24-12-2026). Si el mensaje es una pregunta o hay dudas caras de rehacer, responder o preguntar antes.
+- Pasos: `./tools/test/run.sh` (pruebas) → `./build.sh` → `python3 tools/publish.py` → `git add -A` → comprobar que `git ls-files | grep -c keystore` da 0 → commit + push a la rama de trabajo → push a `main` (el actualizador de la tele solo lee `main`; nunca forzado) → comprobar que `update.json` y el APK de `main` son los nuevos → enviar el APK. Si falla una prueba, no se publica.
 - **`release.keystore` no se sube nunca** (ya está en `.gitignore`). La clave la pasa el dueño en cada sesión nueva, copiada junto a `build.sh`; alias `album`. Sin ella no se puede publicar una actualización que Android acepte. No hace falta recordárselo.
 - Cada versión actualiza: `CHANGELOG.md` (sección `## x.y`), `README.md`, y en `AndroidManifest.xml` `versionCode` (+1) y `versionName`.
 - Numeración: arreglo pequeño = tercer número (7.25.1); novedad mediana = segundo (7.26); cambio muy grande = primero (8.0).
