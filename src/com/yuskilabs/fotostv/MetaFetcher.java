@@ -257,7 +257,10 @@ class MetaFetcher {
     /** Ubicación en el final de «=dv», donde el iPhone guarda los metadatos. */
     private static double[] insideVideo(Item it, boolean[] fail) {
         try {
-            java.net.HttpURLConnection c = AlbumFetcher.open(it.url + "=dv", null, 15000, "bytes=-400000");
+            Traffic.card();
+            Traffic.WHO.set("ficha");
+            java.net.HttpURLConnection c;
+            try { c = AlbumFetcher.open(it.url + "=dv", null, 15000, "bytes=-400000"); } finally { Traffic.WHO.remove(); }
             InputStream in = c.getInputStream();
             try {
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();

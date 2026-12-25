@@ -164,7 +164,7 @@ class AlbumFetcher {
         OutputStream os = c.getOutputStream();
         os.write(body.getBytes("UTF-8"));
         os.close();
-        VideoGate.answered(BATCH, c.getResponseCode(), null);
+        VideoGate.answered(BATCH, c.getResponseCode(), null, c.getHeaderField("Retry-After"));
         if (c.getResponseCode() != 200) { c.disconnect(); throw new IOException("HTTP " + c.getResponseCode()); }
         String txt = new String(readAll(c.getInputStream()), "UTF-8");
         c.disconnect();
@@ -201,6 +201,7 @@ class AlbumFetcher {
         HttpURLConnection c = null;
         java.io.FileOutputStream fo = null;
         boolean ok = false;
+        long total = 0;
         try {
             c = open(url, null, readMs);
             String type = c.getContentType();
@@ -211,7 +212,6 @@ class AlbumFetcher {
             InputStream in = c.getInputStream();
             fo = new java.io.FileOutputStream(out);
             byte[] buf = new byte[65536];
-            long total = 0;
             int n;
             while ((n = in.read(buf)) > 0) {
                 total += n;
@@ -229,6 +229,7 @@ class AlbumFetcher {
             try { if (fo != null) fo.close(); } catch (IOException ignored) { }
             if (c != null) c.disconnect();
             if (!ok) out.delete();
+            Traffic.video(total, ok);
         }
     }
 
@@ -246,7 +247,7 @@ class AlbumFetcher {
         OutputStream os = c.getOutputStream();
         os.write(body.getBytes("UTF-8"));
         os.close();
-        VideoGate.answered(BATCH, c.getResponseCode(), null);
+        VideoGate.answered(BATCH, c.getResponseCode(), null, c.getHeaderField("Retry-After"));
         if (c.getResponseCode() != 200) { c.disconnect(); throw new IOException("HTTP " + c.getResponseCode()); }
         String txt = new String(readAll(c.getInputStream()), "UTF-8");
         c.disconnect();
@@ -303,7 +304,7 @@ class AlbumFetcher {
             c.setRequestProperty("Cookie", "CONSENT=YES+cb; SOCS=CAI");
             if (range != null) c.setRequestProperty("Range", range);
             int code = c.getResponseCode();
-            if (code < 300 || code >= 400) VideoGate.answered(url, code, c.getContentType());
+            if (code < 300 || code >= 400) VideoGate.answered(url, code, c.getContentType(), c.getHeaderField("Retry-After"));
             if (code >= 300 && code < 400) {
                 String loc = c.getHeaderField("Location");
                 c.disconnect();

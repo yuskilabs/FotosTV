@@ -113,6 +113,11 @@ final class VideoCache {
     java.io.File loadVideo(Item it) { return loadVideo(it, null); }
 
     java.io.File loadVideo(Item it, VideoProxy.Prog prog) {
+        Traffic.WHO.set(prog != null ? "pase" : "mano");       // con prog lo llama el pase; sin él, al volver atrás
+        try { return load(it, prog); } finally { Traffic.WHO.remove(); }
+    }
+
+    private java.io.File load(Item it, VideoProxy.Prog prog) {
         java.io.File f = loadHd(it, 60000, prog);
         if (f != null) return f;
         f = loadLq(it, 30000);

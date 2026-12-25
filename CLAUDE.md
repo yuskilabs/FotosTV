@@ -28,12 +28,12 @@ App Android TV / Fire TV / Shield que muestra álbumes compartidos de Google Fot
 - Java 8, **sin lambdas ni AndroidX**; minSdk 21, targetSdk 23.
 - Iconos: vectores `res/drawable/ic_*.xml` (los nuevos con viewport 24).
 - `build.sh` genera `appassets/novedades.txt` a partir de las 8 últimas secciones de `CHANGELOG.md`.
-- Pruebas: lógica pura en `FxLogic` probada en JVM con `tools/test/Tests.java` (`tools/test/run.sh`, 149 comprobaciones). Lo que dependa de Android no se prueba así.
+- Pruebas: lógica pura en `FxLogic` probada en JVM con `tools/test/Tests.java` (`tools/test/run.sh`, 150 comprobaciones). Lo que dependa de Android no se prueba así.
 
 ## Mapa del código (`src/com/yuskilabs/fotostv/`)
 
 - **Pantallas**: `SettingsActivity` (principal: fondo, botones y tira de álbumes; datos en `Home`, ventana de fondos en `HomeBgDialog`), `AjustesActivity` (todos los ajustes por temas), `BrowserActivity` + piezas (`BrowserActions`, `BrowserUi`, `Tiles`, `Tile`, `Entry`, `EntryOps`, `Dialogs`, `BusyBar`, `DupeScan`, `BrowseUtil`), `PlayerActivity`, `PreviewActivity`, `PhotoDream` (salvapantallas), `InfoPanel` (ficha), `PlacesActivity` + `MapView`/`MapTiles`, `SearchActivity`, `StatsActivity`, `TripsActivity`, `DiagActivity`, `ProjectivyActivity`.
-- **Motor del pase**: `Slideshow` (precarga, fundidos, vídeo, mando), `Mosaic`, `Credit`, `VideoCache`, `VideoGate` (freno de descargas), `VideoProxy` (servidor local para ver vídeos mientras se descargan), `Music`.
+- **Motor del pase**: `Slideshow` (precarga, fundidos, vídeo, mando), `Mosaic`, `Credit`, `VideoCache`, `VideoGate` (freno de descargas), `Traffic` (cuentas por día para Diagnóstico), `VideoProxy` (servidor local para ver vídeos mientras se descargan), `Music`.
 - **Datos**: `AlbumFetcher` (lee el álbum público), `MetaFetcher` (EXIF, vídeo, lugar), `GeoIndex` (SQLite: tablas `photos` y `cams`, la cámara `""` = sin cámara en el EXIF), `GeoService`, `CamScan`/`CamScanService`, `Thumbs`, `Guest` (invitados 2 h), `Search`.
 - **Ajustes**: `Prefs.sp(c)` (perfil en uso: `cfg` para «Familia», `cfgx_<id>` para los demás) y `Prefs.meta(c)` (cachés aparte). `Extras` (claves `fx_*`, todas apagadas por defecto), `FxLogic` (lógica pura), `Presets` (estilos Tranquilo / Fiesta / Solo recuerdos, con «Deshacer estilo»).
 - **Red y copia**: `WebConfigServer` (web local, `/export` con cookie `fp=<pin>`, `importJson`), `TvCopy.pull` (copia de otra tele por la red usando ese `/export`), `Updater` (lee `update.json` del repo), `Novedades`.

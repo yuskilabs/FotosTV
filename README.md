@@ -135,7 +135,7 @@ Están en **Ajustes**, junto a los demás ajustes y ordenadas por temas (desde l
 **Perfiles y mantenimiento**
 - **Perfiles**: «Familia» (el de siempre) y los perfiles que añadas en Ajustes → Perfiles, cada uno con sus álbumes, ajustes, PIN y web de configuración; los nuevos empiezan vacíos. En la pantalla principal, arriba a la derecha, está el perfil en uso; al pulsarlo se abre una ventana pequeña con los perfiles (icono y nombre) para elegir uno, y cambian el QR y el PIN. «Familia» lleva un icono de familia y los demás, uno de una sola persona (cambiable). El icono se elige de una muestra o con una foto de un archivo (también desde la web del móvil, donde además se cambia el nombre del perfil en uso). Cada perfil puede llevar un **código de 4 cifras** (se pone en Perfiles, con el mando: arriba/abajo cambian la cifra, derecha avanza, OK confirma) que se pide al pasar a ese perfil. Si se olvida, se quita desde la web del móvil con el PIN de la tele, en «Perfil en uso» (también el de los perfiles que no están en uso). La copia de seguridad incluye todos los perfiles, con su nombre, icono y código (solo la huella). **Compartir álbumes**: en Perfiles, el botón «Compartir» de cada perfil elige en qué otros perfiles se ven sus álbumes (lista, pase, salvapantallas, búsquedas), con el nombre del perfil junto al título; son de solo lectura, lo que un perfil oculta no se ve en ningún sitio y, al quitarlo, cada perfil vuelve a lo suyo. Varios perfiles pueden compartir con el mismo y se juntan. Cada perfil puede ocultar o mostrar en su pase y salvapantallas un álbum que le comparten (menú del álbum), sin cambiar nada en el perfil del dueño.
 - **Recargar álbumes** (Ajustes › Ayuda y mantenimiento): los vuelve a leer en el momento. **Recarga automática**: cada 6, 12 o 24 horas vuelve a leer los álbumes de Google mientras la app o el salvapantallas estén en marcha.
-- **Ayuda y mantenimiento** (Ajustes): **Buscar actualización** (si hay una nueva, enseña aquí mismo qué trae y un botón para instalarla; si no, «Última versión»), Novedades, Diagnóstico, Revisar ubicaciones, Rehacer nombres y Leer cámaras.
+- **Ayuda y mantenimiento** (Ajustes): **Buscar actualización** (si hay una nueva, enseña aquí mismo qué trae y un botón para instalarla; si no, «Última versión»), Novedades, Diagnóstico (fallos y lo descargado de Google por días), Revisar ubicaciones, Rehacer nombres y Leer cámaras.
 
 ## Instalación
 
@@ -260,6 +260,7 @@ src/com/yuskilabs/fotostv/
   VideoCache, Mosaic, Credit   piezas del motor: caché de vídeo, mosaicos y autor
   CamScanService             lectura de cámaras en segundo plano (Estadísticas)
   Diag, DiagActivity         registro y pantalla de Diagnóstico (últimos errores)
+  Traffic, VideoGate         cuentas de lo descargado de Google y freno si pone un límite
   VideoProxy                 servidor local para ver vídeos mientras se descargan
   InfoPanel                  ficha de información con mapa y botones
   Nav                        saltos desde la ficha (álbum, pase del álbum, lugar, zona o día)

@@ -3,6 +3,11 @@
 Todas las versiones de FotosTV, de la más reciente a la más antigua.
 El formato sigue la idea de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## 9.2.1
+- Diagnóstico enseña lo que esta tele descarga de Google Fotos, por días (los últimos 14): vídeos del pase y abiertos a mano, intentos, megas, fotos y errores con su código.
+- Registro de los últimos 100 vídeos pedidos a Google: hora, quién lo pidió (pase, a mano o ficha), calidad, código de respuesta y megas.
+- Si Google pone un límite, queda guardado con todo el detalle: código, qué se estaba pidiendo, cuántas peticiones hubo en la última hora y ese día, y hasta cuándo espera la app. «Borrar registro» no lo borra.
+
 ## 9.2
 - Vuelven los vídeos al pase y al salvapantallas, con la calidad de siempre. En Ajustes › Vídeo y caché › «En el pase» eliges: «pocos vídeos» (al empezar), «todos los vídeos» o «solo fotos».
 - «Pocos vídeos»: como mucho 5 vídeos nuevos al día en cada tele. Los que ya están guardados en la tele no cuentan y, con orden al azar, se repiten sin volver a descargarse.

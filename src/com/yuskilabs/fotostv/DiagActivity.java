@@ -9,13 +9,13 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** «Diagnóstico»: datos del aparato y los últimos errores de la app, para poder mandarlos en una captura. */
+/** «Diagnóstico»: datos del aparato, lo descargado de Google y los últimos errores de la app, para poder mandarlos en una captura. */
 public class DiagActivity extends SettingsBase {
     private TextView head, body;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = screen("Diagnóstico", "Los últimos fallos de la app. Si algo va mal, haz una captura de esta pantalla.", R.drawable.ic_info);
+        LinearLayout root = screen("Diagnóstico", "Los últimos fallos y lo descargado de Google. Si algo va mal, haz una captura de esta pantalla.", R.drawable.ic_info);
         head = text("", 14, 0xFFBBD0E6);
         head.setPadding(0, 0, 0, dp(8));
         root.addView(head);
@@ -48,6 +48,7 @@ public class DiagActivity extends SettingsBase {
     private void fill() {
         head.setText(Diag.summary(this));
         String log = Diag.read();
-        body.setText(log.length() == 0 ? "Sin errores registrados. Todo bien." : log);
+        body.setText(Traffic.report() + "\nREGISTRO DE FALLOS\n" + (log.length() == 0 ? "Sin errores registrados. Todo bien.\n" : log)
+                + "\nÚLTIMOS VÍDEOS PEDIDOS A GOOGLE\n" + Traffic.videoLog());
     }
 }

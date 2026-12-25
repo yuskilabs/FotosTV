@@ -946,6 +946,18 @@ final class FxLogic {
     /** ¿Puede el pase descargar otro vídeo? day/n = último día en que bajó alguno y cuántos fueron. */
     static boolean paseRoom(long day, int n, long today, int max) { return day != today || n < max; }
 
+    /** Un día de descargas en una línea, para Diagnóstico. */
+    static String trafficLine(long pase, long hand, long part, long cards, long tries, long bytes, long origs, long pics, long pages, String errors) {
+        StringBuilder s = new StringBuilder();
+        s.append("vídeos: ").append(pase + hand).append(" (").append(pase).append(" del pase, ").append(hand).append(" a mano)");
+        if (part > 0) s.append(", ").append(part).append(" a medias");
+        if (cards > 0) s.append(", ").append(cards).append(" para su ficha");
+        s.append(" · ").append(tries).append(tries == 1 ? " intento" : " intentos").append(" · ").append((bytes + 524288) / 1048576).append(" MB");
+        s.append(" · fotos: ").append(pics).append(" imágenes, ").append(origs).append(" datos · páginas: ").append(pages);
+        s.append(" · errores: ").append(errors.length() == 0 ? "ninguno" : errors);
+        return s.toString();
+    }
+
     /** Cuánto parar (ms) según la respuesta: 24 h si dice «demasiadas peticiones», 6 h si ha rechazado tres vídeos distintos seguidos. */
     static long gateStop(int code, int refused) {
         if (code == 429) return 24L * 3600000L;

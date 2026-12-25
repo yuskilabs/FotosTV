@@ -9,6 +9,7 @@ public class App extends Application {
         super.onCreate();
         Diag.init(this);
         VideoGate.init(this);
+        Traffic.init(this);
         try { CamScan.resumeIfWanted(this); } catch (Throwable ignored) { }
         try {
             Ui.BLACK = Typeface.createFromAsset(getAssets(), "fonts/Figtree-Bold.ttf");

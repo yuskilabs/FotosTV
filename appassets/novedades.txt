@@ -1,3 +1,8 @@
+## 9.2.1
+- Diagnóstico enseña lo que esta tele descarga de Google Fotos, por días (los últimos 14): vídeos del pase y abiertos a mano, intentos, megas, fotos y errores con su código.
+- Registro de los últimos 100 vídeos pedidos a Google: hora, quién lo pidió (pase, a mano o ficha), calidad, código de respuesta y megas.
+- Si Google pone un límite, queda guardado con todo el detalle: código, qué se estaba pidiendo, cuántas peticiones hubo en la última hora y ese día, y hasta cuándo espera la app. «Borrar registro» no lo borra.
+
 ## 9.2
 - Vuelven los vídeos al pase y al salvapantallas, con la calidad de siempre. En Ajustes › Vídeo y caché › «En el pase» eliges: «pocos vídeos» (al empezar), «todos los vídeos» o «solo fotos».
 - «Pocos vídeos»: como mucho 5 vídeos nuevos al día en cada tele. Los que ya están guardados en la tele no cuentan y, con orden al azar, se repiten sin volver a descargarse.
@@ -47,10 +52,4 @@ Versión de arreglos: se corrigen los 59 fallos de la auditoría de la 8.1.1.
 
 ## 8.1.1
 - Inicio automático: si el pase se cierra solo (temporizador «Cerrar pase»), ya no vuelve a abrirse aunque Android reinicie la app; el aviso se guarda 12 horas o hasta que abras la app. El salvapantallas del sistema también se cierra al instante en ese caso.
-
-## 8.1
-- Pantalla principal: el icono del perfil abre una ventana pequeña con los perfiles para elegir uno, en vez de pasar al siguiente en cada pulsación.
-- Álbumes compartidos: desde el menú del álbum, cada perfil puede ocultarlo o mostrarlo en su pase y su salvapantallas, sin cambiar nada en el perfil del dueño. Va en la copia de seguridad.
-- Filtrar: en cada categoría, «Todos» marca todos los valores y «Ninguno» los desmarca, sin cerrar la lista; «Aceptar» lo aplica (Atrás cierra sin cambiar nada).
-- La dirección de la web de configuración ya no toma conexiones internas de la tele (por ejemplo una IP que empieza por 172): usa siempre la del cable y, si no hay cable, la de la wifi.
 

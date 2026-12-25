@@ -36,8 +36,9 @@ final class VideoGate {
     static boolean scanStopped() { return FxLogic.waiting(scanUntil, System.currentTimeMillis()); }
 
     /** Apunta cómo ha contestado Google a esa dirección y, si está limitando, pone el freno. */
-    static synchronized void answered(String url, int code, String type) {
+    static synchronized void answered(String url, int code, String type, String retry) {
         if (!FxLogic.isGooglePhoto(url)) return;
+        Traffic.asked(url, code);
         boolean video = FxLogic.isVideoUrl(url);
         if (video) {
             if (code == 403 || (code == 200 && type != null && type.startsWith("text/html"))) {
@@ -55,7 +56,7 @@ final class VideoGate {
         if (code == 429) scanUntil = Math.max(scanUntil, until);
         Context c = app;
         if (c != null) Prefs.meta(c).edit().putLong("gateVideo", videoUntil).putLong("gateScan", scanUntil).commit();
-        Diag.i("vídeo", "Google está limitando las descargas (" + code + "): en pausa " + stop / 3600000L + " horas");
+        Diag.i("vídeo", "Google está limitando las descargas: " + Traffic.limited(url, code, retry, until));
     }
 
     /** ¿Puede el pase descargar vídeos ahora? No, si Google los ha limitado. */
@@ -77,6 +78,18 @@ final class VideoGate {
         int n = m.getLong("paseDay", 0) == d ? m.getInt("paseN", 0) : 0;
         m.edit().putLong("paseDay", d).putInt("paseN", n + 1).commit();
         return true;
+    }
+
+    /** Cómo está el freno ahora, para Diagnóstico. */
+    static String state() {
+        Context c = app;
+        if (c == null) return "";
+        String s = blocked() ? "Vídeos en pausa hasta " + new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(videoUntil)) + "."
+                : "Vídeos sin límite de Google.";
+        String m = !Prefs.video(c) ? "none" : Extras.str(c, Extras.PASE_VID, "few");
+        SharedPreferences p = Prefs.meta(c);
+        int n = p.getLong("paseDay", 0) == today(System.currentTimeMillis()) ? p.getInt("paseN", 0) : 0;
+        return s + " En el pase: " + ("none".equals(m) ? "solo fotos." : "all".equals(m) ? "todos los vídeos." : "pocos vídeos, " + n + " de " + PASE_PER_DAY + " nuevos hoy.");
     }
 
     private static long today(long now) { return FxLogic.dayKey(now, java.util.TimeZone.getDefault()); }

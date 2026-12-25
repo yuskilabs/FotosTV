@@ -299,6 +299,8 @@ public class Tests {
         check("freno: con el reloj cambiado no se queda parado", !FxLogic.waiting(1000 + 500 * hh, 1000));
         check("pase: al quinto vídeo nuevo del día se para", FxLogic.paseRoom(20261226, 4, 20261226, 5) && !FxLogic.paseRoom(20261226, 5, 20261226, 5));
         check("pase: al día siguiente vuelve a haber", FxLogic.paseRoom(20261226, 5, 20261227, 5));
+        eq("diagnóstico: un día de descargas", FxLogic.trafficLine(3, 1, 2, 0, 7, 50L << 20, 12, 40, 2, "404 (1)"),
+                "vídeos: 4 (3 del pase, 1 a mano), 2 a medias · 7 intentos · 50 MB · fotos: 40 imágenes, 12 datos · páginas: 2 · errores: 404 (1)");
         check("freno: direcciones de vídeo", FxLogic.isVideoUrl("https://lh3.googleusercontent.com/pw/x=dv") && FxLogic.isVideoUrl("https://lh3.googleusercontent.com/pw/x=m22"));
         check("freno: una foto no es un vídeo", !FxLogic.isVideoUrl("https://lh3.googleusercontent.com/pw/x=w1920-h1080") && !FxLogic.isVideoUrl("https://lh3.googleusercontent.com/pw/x=d"));
 
