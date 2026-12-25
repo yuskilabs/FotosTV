@@ -39,8 +39,10 @@ final class CamScan {
         new Thread(new Runnable() {
             public void run() {
                 int left = 0;
+                boolean limited = false;
                 try {
                     GeoIndex g = GeoIndex.get(c);
+                    try { MetaFetcher.detectVideos(c, Search.allVisible(c)); } catch (Throwable ignored) { }
                     HashMap<String, String> known = g.camMap();
                     List<Item> todo = new ArrayList<Item>();
                     for (Item it : Search.allVisible(c)) {
@@ -53,10 +55,11 @@ final class CamScan {
                     total = todo.size();
                     lastTotal = total;
                     int fails = 0;
-                    for (int round = 0; round < 3 && !todo.isEmpty() && running; round++) {     // las que fallan por la red se repiten al final
+                    for (int round = 0; round < 3 && !todo.isEmpty() && running && !limited; round++) {     // las que fallan por la red se repiten al final
                         List<Item> again = new ArrayList<Item>();
                         for (Item it : todo) {
                             if (!running) break;
+                            if (VideoGate.scanStopped()) { limited = true; break; }     // Google está limitando: otro día sigue
                             try {
                                 g.putCam(it.key(), MetaFetcher.readCam(it));
                                 fails = 0;
@@ -68,7 +71,7 @@ final class CamScan {
                         }
                         todo = again;
                     }
-                    left = todo.size();
+                    left = limited ? Math.max(1, todo.size()) : todo.size();
                 } catch (Throwable t) {
                     Diag.e("leer cámaras", t);
                 } finally {

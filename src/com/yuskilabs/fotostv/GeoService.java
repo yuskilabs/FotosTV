@@ -24,7 +24,7 @@ public class GeoService extends Service {
 
     static void start(Context c) {
         nudge = true;
-        if (alive || GeoIndex.paused(c)) return;
+        if (alive || GeoIndex.paused(c) || VideoGate.scanStopped()) return;
         try { c.getApplicationContext().startService(new Intent(c.getApplicationContext(), GeoService.class)); }
         catch (Throwable ignored) { }
     }
@@ -65,7 +65,7 @@ public class GeoService extends Service {
         stopSelf();
     }
 
-    private boolean stop() { return GeoIndex.paused(this); }
+    private boolean stop() { return GeoIndex.paused(this) || VideoGate.scanStopped(); }
 
     private void work() throws Exception {
         final Context c = this;
@@ -81,7 +81,7 @@ public class GeoService extends Service {
             final List<Item> todo = new ArrayList<Item>();
             for (Item x : all) if (!known.contains(x.key())) todo.add(x);
 
-            // por tandas de 400 fotos: primero las coordenadas (3 hilos) y luego el nombre de los sitios nuevos,
+            // por tandas de 400 fotos: primero las coordenadas (de una en una) y luego el nombre de los sitios nuevos,
             // así «Lugares» se va llenando desde el principio
             HashSet<String> skip = new HashSet<String>();
             HashMap<String, String> poor = new HashMap<String, String>();
@@ -107,8 +107,8 @@ public class GeoService extends Service {
                 int left = todo.size() * 10000 + skip.size();
                 stuck = left == before ? stuck + 1 : 0;
                 before = left;
-                if (stuck >= 15) break;
-                for (int w = skip.isEmpty() && !lost ? 1 : 120; w > 0 && !nudge && !stop(); w--) Thread.sleep(1000);
+                if (stuck >= 5) break;
+                for (int w = lost ? 600 : skip.isEmpty() ? 1 : 120; w > 0 && !nudge && !stop(); w--) Thread.sleep(1000);
                 continue;
             }
             if (++idle >= 2) break;
@@ -120,10 +120,11 @@ public class GeoService extends Service {
 
     /** Lee las coordenadas de esas fotos. true si alguna no se ha podido mirar por la red (queda pendiente, no «sin ubicación»). */
     private boolean readGps(final Context c, final GeoIndex g, final List<Item> todo) throws InterruptedException {
+        try { MetaFetcher.detectVideos(c, todo); } catch (Throwable ignored) { }     // saber cuáles son vídeos, para no descargarlos
         final java.util.Set<String> lost = java.util.Collections.synchronizedSet(new HashSet<String>());
         final AtomicInteger read = new AtomicInteger();
         final AtomicInteger next = new AtomicInteger(), fails = new AtomicInteger();
-        Thread[] ts = new Thread[3];
+        Thread[] ts = new Thread[1];             // de una en una: sin prisa y sin cargar a Google
         for (int t = 0; t < ts.length; t++) {
             ts[t] = new Thread(new Runnable() {
                 public void run() {
@@ -132,12 +133,15 @@ public class GeoService extends Service {
                         Item it = todo.get(i);
                         try {
                             double[] r = MetaFetcher.cachedGps(c, it);
+                            Boolean vid = MetaFetcher.cachedVideo(c, it);
                             String[] cam = new String[1];
-                            if (r == null) r = MetaFetcher.quickGps(it, cam);
+                            if (r == null && !(vid != null && vid.booleanValue())) r = MetaFetcher.quickGps(it, cam);
                             if (cam[0] != null) g.putCam(it.key(), cam[0]);   // de paso, la cámara (para filtrar y para las estadísticas)
                             if (r == null || Double.isNaN(r[0])) {
                                 boolean[] net = new boolean[1];
-                                double[] f = MetaFetcher.exif(c, it, net);     // lectura completa (vídeos, Live Photos…)
+                                // foto con EXIF pero sin ubicación: basta la ficha de Google; si no, lectura completa (vídeos, Live Photos…)
+                                double[] f = r != null ? MetaFetcher.cardGps(it, net) : MetaFetcher.exif(c, it, net);
+                                if (f == null) f = new double[]{Double.NaN, Double.NaN};
                                 if (net[0]) { lost.add(it.key()); throw new java.io.IOException("sin red"); }
                                 r = Double.isNaN(f[0]) ? new double[]{Double.NaN, Double.NaN} : new double[]{f[0], f[1]};
                             }

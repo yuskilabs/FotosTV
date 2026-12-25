@@ -125,7 +125,7 @@ class GeoIndex extends SQLiteOpenHelper {
     HashSet<String> known() {
         HashSet<String> s = new HashSet<String>();
         Cursor q = getReadableDatabase().rawQuery("SELECT k FROM photos WHERE st=? OR ts>?",
-                new String[]{"" + GPS, "" + (System.currentTimeMillis() - 7L * 24 * 3600 * 1000)});
+                new String[]{"" + GPS, "" + (System.currentTimeMillis() - 90L * 24 * 3600 * 1000)});
         try { while (q.moveToNext()) s.add(q.getString(0)); } finally { q.close(); }
         return s;
     }

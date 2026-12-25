@@ -164,6 +164,7 @@ class AlbumFetcher {
         OutputStream os = c.getOutputStream();
         os.write(body.getBytes("UTF-8"));
         os.close();
+        VideoGate.answered(BATCH, c.getResponseCode(), null);
         if (c.getResponseCode() != 200) { c.disconnect(); throw new IOException("HTTP " + c.getResponseCode()); }
         String txt = new String(readAll(c.getInputStream()), "UTF-8");
         c.disconnect();
@@ -196,6 +197,7 @@ class AlbumFetcher {
 
     static boolean downloadVideo(String url, java.io.File out, long maxBytes, int readMs, VideoProxy.Prog prog) {
         lastVideoErr = "";
+        if (VideoGate.blocked()) { lastVideoErr = "Google ha limitado los vídeos"; return false; }
         HttpURLConnection c = null;
         java.io.FileOutputStream fo = null;
         boolean ok = false;
@@ -244,6 +246,7 @@ class AlbumFetcher {
         OutputStream os = c.getOutputStream();
         os.write(body.getBytes("UTF-8"));
         os.close();
+        VideoGate.answered(BATCH, c.getResponseCode(), null);
         if (c.getResponseCode() != 200) { c.disconnect(); throw new IOException("HTTP " + c.getResponseCode()); }
         String txt = new String(readAll(c.getInputStream()), "UTF-8");
         c.disconnect();
@@ -300,6 +303,7 @@ class AlbumFetcher {
             c.setRequestProperty("Cookie", "CONSENT=YES+cb; SOCS=CAI");
             if (range != null) c.setRequestProperty("Range", range);
             int code = c.getResponseCode();
+            if (code < 300 || code >= 400) VideoGate.answered(url, code, c.getContentType());
             if (code >= 300 && code < 400) {
                 String loc = c.getHeaderField("Location");
                 c.disconnect();
@@ -337,13 +341,5 @@ class AlbumFetcher {
             try { in.close(); } catch (IOException ignored) { }
             c.disconnect();
         }
-    }
-
-    /** Tipo de contenido sin descargar el cuerpo. */
-    static String contentType(String url) throws IOException {
-        HttpURLConnection c = open(url);
-        String t = c.getContentType();
-        c.disconnect();
-        return t == null ? "" : t;
     }
 }

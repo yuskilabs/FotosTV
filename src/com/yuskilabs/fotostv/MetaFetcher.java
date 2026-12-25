@@ -50,10 +50,7 @@ class MetaFetcher {
                     return r;
                 }
             }
-            String t = AlbumFetcher.contentType(it.url + "=dv");
-            boolean r = t.startsWith("video/");
-            if (r || t.startsWith("image/")) m.edit().putBoolean("v2_" + it.key(), r).apply();
-            return r || !t.startsWith("image/");
+            return true;            // sin nombre de archivo no se sabe: no se abre la descarga del vídeo para averiguarlo
         } catch (Throwable e) { return true; }
     }
 
@@ -96,7 +93,7 @@ class MetaFetcher {
         SharedPreferences m = Prefs.meta(c);
         String k = "v2_" + it.key();
         if (m.contains(k)) return m.getBoolean(k, false);
-        // 1) Por el nombre del archivo original
+        // por el nombre del archivo original
         if (it.id.length() > 0 && it.akey.length() > 0) {
             try {
                 String name = AlbumFetcher.fileName(it.id, it.akey).toLowerCase(Locale.US);
@@ -107,15 +104,7 @@ class MetaFetcher {
                 }
             } catch (Exception ignored) { }
         }
-        // 2) Respaldo: por el tipo de contenido de la descarga de vídeo
-        try {
-            String t = AlbumFetcher.contentType(it.url + "=dv");
-            boolean v = t.startsWith("video/");
-            if (v || t.startsWith("image/")) m.edit().putBoolean(k, v).apply();
-            return v;
-        } catch (Exception e) {
-            return false;
-        }
+        return false;               // no se abre la descarga del vídeo para averiguarlo: sale su imagen fija
     }
 
     /** ¿El fallo es de la red (y conviene volver a intentarlo) o es que el servidor ha contestado que no hay nada? */
@@ -241,17 +230,32 @@ class MetaFetcher {
         return null;
     }
 
-    /** Ubicación de la parte de vídeo: dentro de lo ya leído, dentro del ZIP o en el final de «=dv» (donde el iPhone guarda los metadatos). */
-    private static double[] videoGps(Item it, byte[] head, boolean[] fail) {
-        try {
-            byte[][] z = unzip(head);
-            double[] g = scanIso6709(z[1] != null ? z[1] : null);
-            if (g != null) return g;
-            if (z[0] == null && z[1] == null) {
-                g = scanIso6709(head);          // el propio archivo es un vídeo con los metadatos al principio
+    private static boolean jpeg(byte[] b) { return b != null && b.length > 1 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8; }
+
+    /**
+     * Ubicación de lo que no la trae en el EXIF: dentro de lo ya leído (head; null = un vídeo, no se ha leído nada) o en la ficha de
+     * Google. Solo si el usuario ha pedido la ficha de un vídeo o una Live Photo (asked) se mira además dentro del vídeo, porque eso
+     * abre su descarga. fail[0] = fallo de red.
+     */
+    private static double[] otherGps(Item it, byte[] head, boolean[] fail, StringBuilder dump, boolean asked) {
+        if (head != null) {
+            try {
+                byte[][] z = unzip(head);
+                double[] g = scanIso6709(z[1] != null ? z[1] : null);
                 if (g != null) return g;
-            }
-        } catch (Throwable ignored) { }
+                if (z[0] == null && z[1] == null) {
+                    g = scanIso6709(head);          // el propio archivo es un vídeo con los metadatos al principio
+                    if (g != null) return g;
+                }
+            } catch (Throwable ignored) { }
+        }
+        double[] g = googleGps(it, dump, fail);
+        if (g != null || !asked || jpeg(head) || VideoGate.blocked()) return g;
+        return insideVideo(it, fail);
+    }
+
+    /** Ubicación en el final de «=dv», donde el iPhone guarda los metadatos. */
+    private static double[] insideVideo(Item it, boolean[] fail) {
         try {
             java.net.HttpURLConnection c = AlbumFetcher.open(it.url + "=dv", null, 15000, "bytes=-400000");
             InputStream in = c.getInputStream();
@@ -260,16 +264,10 @@ class MetaFetcher {
                 byte[] buf = new byte[16384];
                 int n;
                 while (out.size() < 2 * 1024 * 1024 && (n = in.read(buf)) > 0) out.write(buf, 0, n);
-                byte[] all = out.toByteArray();
-                double[] g = scanIso6709(all);
-                if (g == null && c.getResponseCode() == 200) {
-                    // el servidor ignoró el rango: solo tenemos el principio; no hay más que hacer
-                    g = null;
-                }
-                return g;
+                return scanIso6709(out.toByteArray());
             } finally {
+                c.disconnect();                 // sin leer el resto si el servidor ha mandado el vídeo entero
                 try { in.close(); } catch (Exception ignored) { }
-                c.disconnect();
             }
         } catch (Throwable t) { if (netFail(t)) fail[0] = true; return null; }
     }
@@ -293,10 +291,13 @@ class MetaFetcher {
     }
 
     /** Tiempo tras el cual se vuelve a buscar el GPS de una foto que no lo tenía. */
-    private static final long RECHECK_MS = 6L * 60 * 60 * 1000;
+    private static final long RECHECK_MS = 7L * 24 * 60 * 60 * 1000;
 
     /** Devuelve {lat, lon, fecha_ms}; lat/lon NaN si no hay GPS, fecha 0 si no hay. */
     static double[] exif(Context c, Item it) { return exif(c, it, new boolean[1]); }
+
+    /** Solo lo que dice la ficha de Google: para fotos cuyo EXIF ya se ha leído y no trae la ubicación. */
+    static double[] cardGps(Item it, boolean[] fail) { return googleGps(it, null, fail); }
 
     /** Igual; fail[0] = true si no se ha podido mirar por un fallo de red (entonces no se apunta como «sin ubicación»). */
     static double[] exif(Context c, Item it, boolean[] fail) {
@@ -318,7 +319,8 @@ class MetaFetcher {
             if (kg != null) { r[0] = kg[0]; r[1] = kg[1]; storeGps(c, it, kg[0], kg[1], 0); return r; }
         }
         try {
-            byte[] head = AlbumFetcher.get(it.url + "=d", HEAD_BYTES);
+            Boolean vid = cachedVideo(c, it);           // de un vídeo no se descarga nada aquí
+            byte[] head = vid != null && vid.booleanValue() ? null : AlbumFetcher.get(it.url + "=d", HEAD_BYTES);
             ExifInterface ex = null;       // en un vídeo no hay EXIF: se sigue igualmente con la búsqueda en sus metadatos
             try {
                 ex = (ExifInterface) ExifInterface.class
@@ -327,8 +329,7 @@ class MetaFetcher {
             float[] ll = new float[2];
             if (ex != null && ex.getLatLong(ll) && !(ll[0] == 0f && ll[1] == 0f)) { r[0] = ll[0]; r[1] = ll[1]; }
             else {
-                double[] g = videoGps(it, head, fail);       // Live Photo / vídeo: la ubicación va en la parte de vídeo
-                if (g == null) g = googleGps(it, null, fail);  // la que tiene Google en su ficha
+                double[] g = otherGps(it, head, fail, null, false);
                 if (g != null) { r[0] = g[0]; r[1] = g[1]; }
             }
             String dt = ex == null ? null : ex.getAttribute("DateTimeOriginal");
@@ -403,8 +404,9 @@ class MetaFetcher {
             }
         } catch (Throwable ignored) { }
         try {
-            byte[] head = AlbumFetcher.get(it.url + "=d", HEAD_BYTES);
-            d.note = (head.length > 1 && head[0] == 'P' && head[1] == 'K' ? "ZIP, " : "") + (head.length / 1024) + " KB leídos";
+            Boolean vid = cachedVideo(c, it);           // de un vídeo no se descarga nada aquí
+            byte[] head = vid != null && vid.booleanValue() ? null : AlbumFetcher.get(it.url + "=d", HEAD_BYTES);
+            d.note = head == null ? "vídeo" : (head.length > 1 && head[0] == 'P' && head[1] == 'K' ? "ZIP, " : "") + (head.length / 1024) + " KB leídos";
             ExifInterface ex = null;       // en un vídeo no hay EXIF: se sigue igualmente con la búsqueda en sus metadatos
             try {
                 ex = (ExifInterface) ExifInterface.class
@@ -413,14 +415,10 @@ class MetaFetcher {
             float[] ll = new float[2];
             if (ex != null && ex.getLatLong(ll) && !(ll[0] == 0f && ll[1] == 0f)) { d.lat = ll[0]; d.lon = ll[1]; }
             else {
-                double[] g = videoGps(it, head, new boolean[1]);
-                if (g != null) { d.lat = g[0]; d.lon = g[1]; d.note += ", ubicación del vídeo"; }
-                else {
-                    StringBuilder dump = new StringBuilder();
-                    g = googleGps(it, dump, new boolean[1]);
-                    if (g != null) { d.lat = g[0]; d.lon = g[1]; d.note += ", ubicación de la ficha de Google"; }
-                    else d.dump = dump.toString();
-                }
+                StringBuilder dump = new StringBuilder();
+                double[] g = otherGps(it, head, new boolean[1], dump, true);
+                if (g != null) { d.lat = g[0]; d.lon = g[1]; d.note += ", ubicación de la ficha de Google o del vídeo"; }
+                else d.dump = dump.toString();
             }
             try { d.alt = ex.getAltitude(Double.NaN); } catch (Throwable ignored) { }
             String dt = tag(ex, "DateTimeOriginal");

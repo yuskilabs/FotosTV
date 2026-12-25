@@ -934,4 +934,18 @@ final class FxLogic {
         }
         return best;
     }
+
+    // ------------------------------------------------------------ freno de las descargas (VideoGate)
+    static boolean waiting(long until, long now) { return now < until && until - now <= 48L * 3600000L; }   // más de 48 h: reloj cambiado
+
+    static boolean isGooglePhoto(String url) { return url != null && (url.contains("googleusercontent.com/") || url.contains("photos.google.com/")); }
+
+    /** ¿Es la dirección de un vídeo («=dv», «=m22»…)? */
+    static boolean isVideoUrl(String url) { return url != null && url.matches(".*=(dv|m\\d+)$"); }
+
+    /** Cuánto parar (ms) según la respuesta: 24 h si dice «demasiadas peticiones», 6 h si ha rechazado tres vídeos distintos seguidos. */
+    static long gateStop(int code, int refused) {
+        if (code == 429) return 24L * 3600000L;
+        return refused >= 3 ? 6L * 3600000L : 0;
+    }
 }

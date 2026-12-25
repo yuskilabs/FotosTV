@@ -289,6 +289,17 @@ public class Tests {
         check("autor: con las de fábrica, la cámara va antes", !FxLogic.fileRuleFirst("Apple iPhone 13", null));
         eq("autor: gana la primera", FxLogic.credit("Apple iPhone 13", "PIC_1.jpg", rl), "Lara");
 
+        // ---- 9.1.2: freno de las descargas
+        long hh = 3600000L;
+        eq("freno: «demasiadas peticiones» para un día", FxLogic.gateStop(429, 0), 24 * hh);
+        eq("freno: un vídeo rechazado no para nada", FxLogic.gateStop(403, 1), 0L);
+        eq("freno: tres vídeos rechazados seguidos, seis horas", FxLogic.gateStop(403, 3), 6 * hh);
+        check("freno: en espera", FxLogic.waiting(1000 + hh, 1000));
+        check("freno: ya ha pasado", !FxLogic.waiting(1000, 1000 + hh));
+        check("freno: con el reloj cambiado no se queda parado", !FxLogic.waiting(1000 + 500 * hh, 1000));
+        check("freno: direcciones de vídeo", FxLogic.isVideoUrl("https://lh3.googleusercontent.com/pw/x=dv") && FxLogic.isVideoUrl("https://lh3.googleusercontent.com/pw/x=m22"));
+        check("freno: una foto no es un vídeo", !FxLogic.isVideoUrl("https://lh3.googleusercontent.com/pw/x=w1920-h1080") && !FxLogic.isVideoUrl("https://lh3.googleusercontent.com/pw/x=d"));
+
         System.out.println(ok + " comprobaciones bien, " + bad + " mal.");
         if (bad > 0) System.exit(1);
     }

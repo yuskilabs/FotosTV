@@ -82,12 +82,12 @@ final class VideoCache {
         return u != null ? u : it.url + "=m37";
     }
 
-    /** Versión ligera (360p, si no 720p): pesa poco y llega antes. Se guarda aparte para no confundirla con la buena. */
+    /** Versión ligera (360p): pesa poco y llega antes. Se guarda aparte para no confundirla con la buena. */
     java.io.File loadLq(Item it, int readMs) {
         java.io.File f = lqFile(it);
         if (ready(f)) return f;
         java.io.File part = new java.io.File(videoDir(), it.key() + ".lq.part");
-        for (String v : new String[]{"=m18", "=m22"}) {
+        for (String v : new String[]{"=m18"}) {
             if (Thread.currentThread().isInterrupted()) break;
             if (AlbumFetcher.downloadVideo(it.url + v, part, MAX_VIDEO, readMs) && part.renameTo(f)) return f;
         }

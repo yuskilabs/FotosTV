@@ -1224,13 +1224,31 @@ class Slideshow {
     private void prefetch() {
         if (!running || browse()) return;
         dropStuck();
-        int guard = 0;
+        int guard = 0, jumped = 0;
+        final boolean skip = skipVideos();
         while (running && guard++ < 50 && count(2) < AHEAD && count(0) < 2 && count(1) < 2 && queue.size() < 8) {
             Item it = nextItem();
             if (it == null) break;
             if (isHidden(it)) continue;
+            if (skip && knownVideo(it)) {          // pase solo con fotos
+                guard--;
+                if (++jumped > all.size()) break;
+                continue;
+            }
             startBuild(it);
         }
+    }
+
+    private boolean knownVideo(Item it) {
+        Boolean v = MetaFetcher.cachedVideo(ctx, it);
+        return v != null && v.booleanValue();
+    }
+
+    /** ¿El pase se salta los vídeos? Sí, salvo que se pidan en Ajustes o que no haya ninguna foto (entonces sale su imagen fija). */
+    private boolean skipVideos() {
+        if (Extras.on(ctx, Extras.PASE_VIDEOS)) return false;
+        for (Item x : all) if (!knownVideo(x)) return true;
+        return false;
     }
 
     /** ¿Está oculta? En el álbum «Ocultas» (lista tal cual) no se mira: ahí se ven justo esas. */
@@ -1255,8 +1273,21 @@ class Slideshow {
         final int sess = session;
         ex.submit(new Runnable() {
             public void run() {
-                boolean isVid = false;
-                try { isVid = Prefs.video(ctx) && MetaFetcher.isVideo(ctx, it); } catch (Throwable ignored) { }
+                boolean isVid = false, skip = false;
+                try {
+                    if (Extras.on(ctx, Extras.PASE_VIDEOS)) isVid = Prefs.video(ctx) && MetaFetcher.isVideo(ctx, it);
+                    else skip = MetaFetcher.isVideo(ctx, it) && skipVideos();
+                } catch (Throwable ignored) { }
+                if (skip) {
+                    h.post(new Runnable() {
+                        public void run() {
+                            if (sess != session || !running) return;
+                            queue.remove(t);
+                            prefetch();
+                        }
+                    });
+                    return;
+                }
                 if (isVid) {
                     h.post(new Runnable() {
                         public void run() {
@@ -1540,6 +1571,7 @@ class Slideshow {
                             if (p == null) flash("No se pudo cargar esta foto", 2500);
                             return;
                         }
+                        if (VideoGate.blocked() && !vcache.hdFile(it).exists()) { flash(VideoGate.MSG, 5000); return; }
                         loadingKey = it.key();
                         flash("Cargando vídeo…", 600000);
                         browseLoad = bex.submit(new Runnable() {
@@ -1553,7 +1585,11 @@ class Slideshow {
                                     if (f == null) {
                                         // la alta calidad se baja aparte; si no llega enseguida, se empieza con la baja
                                         hdF = hdEx.submit(new java.util.concurrent.Callable<java.io.File>() {
-                                            public java.io.File call() { return vcache.loadHd(it, 120000, pr); }
+                                            public java.io.File call() {
+                                                // al pasar deprisa por varios vídeos no se empieza a bajar ninguno
+                                                try { Thread.sleep(600); } catch (InterruptedException ie) { pr.failed = true; return null; }
+                                                return vcache.loadHd(it, 120000, pr);
+                                            }
                                         });
                                         // se empieza ya en directo con la versión ligera y la buena baja aparte
                                         low = true;
@@ -1613,7 +1649,7 @@ class Slideshow {
                         if (cur == null || cur.item == null || !cur.item.key().equals(it.key())) return;
                         h.removeCallbacks(hideToast);
                         hideToast.run();
-                        if (hd == null) { flash("No se pudo cargar el vídeo", 3000); if (!manual()) endVideo(); return; }
+                        if (hd == null) { flash(VideoGate.blocked() ? VideoGate.MSG : "No se pudo cargar el vídeo", 4000); if (!manual()) endVideo(); return; }
                         int pos = 0;
                         try { if (player != null) pos = player.getCurrentPosition(); } catch (Exception ignored) { }
                         Slide v = new Slide();

@@ -121,7 +121,7 @@ public class ProjectivyService extends Service {
             }
         }
         Collections.shuffle(pool);
-        final boolean withVideos = videos(c);
+        final boolean withVideos = videos(c) && !VideoGate.blocked();
         ExecutorService ex = Executors.newFixedThreadPool(8);
         List<Future<Cand>> fs = new ArrayList<Future<Cand>>();
         int n = Math.min(pool.size(), 90);

@@ -1,3 +1,12 @@
+## 9.1.2
+Muchas menos descargas de vídeo, para que Google no lo tome por un uso excesivo.
+- El pase y el salvapantallas enseñan solo fotos. Los vídeos se ven al abrirlos en su álbum. Para volver a incluirlos: Ajustes › Vídeo y caché › «En el pase».
+- Al actualizar la app ya no se vuelven a revisar todas las fotos y vídeos sin ubicación.
+- La app ya no abre vídeos por su cuenta para averiguar dónde se grabaron: usa la ficha de Google. Solo mira dentro de un vídeo si pides su información. Las ubicaciones ya encontradas se conservan.
+- El fondo de Projectivy deja de incluir vídeos. Se pueden volver a marcar en su pantalla.
+- Si Google limita las descargas, la app deja de pedir vídeos durante horas en vez de insistir, y lo avisa al abrir uno.
+- Al pasar deprisa por varios vídeos en el visor ya no se empieza a descargar cada uno.
+
 ## 9.1.1
 - Pantalla principal: el borde blanco del álbum seleccionado ya no se corta en los extremos de la tira al volver al primero o llegar al último.
 
@@ -47,7 +56,4 @@ Versión de arreglos: se corrigen los 59 fallos de la auditoría de la 8.1.1.
 - Lo que un perfil oculta no se ve en ningún sitio, tampoco en los perfiles con los que comparte.
 - Varios perfiles pueden compartir con el mismo (por ejemplo con Familia) y se juntan sin límite. Al dejar de compartir, cada perfil vuelve a lo suyo.
 - La copia de seguridad guarda con quién comparte cada perfil. Al borrar un perfil se quitan sus comparticiones.
-
-## 7.34
-- Ajustes: al subir hasta el primer botón de un panel (por ejemplo «Perfiles: sí»), el panel sube del todo y se ve el título.
 

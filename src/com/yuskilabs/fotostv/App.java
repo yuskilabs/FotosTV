@@ -8,6 +8,7 @@ public class App extends Application {
     @Override public void onCreate() {
         super.onCreate();
         Diag.init(this);
+        VideoGate.init(this);
         try { CamScan.resumeIfWanted(this); } catch (Throwable ignored) { }
         try {
             Ui.BLACK = Typeface.createFromAsset(getAssets(), "fonts/Figtree-Bold.ttf");
@@ -21,12 +22,12 @@ public class App extends Application {
         new Thread(new Runnable() {
             public void run() {
                 try {
-                    // al actualizar la app se vuelven a mirar las fotos guardadas como «sin ubicación» (cambia la forma de leerla)
-                    String v = Updater.installed(App.this);
+                    // las fotos «sin ubicación» no se releen al actualizar: serían cientos de descargas de golpe (Google lo toma por abuso)
                     android.content.SharedPreferences m = Prefs.meta(App.this);
-                    if (!v.equals(m.getString("gpsReset", ""))) {
-                        MetaFetcher.forgetMissingGps(App.this);
-                        m.edit().putString("gpsReset", v).apply();
+                    if (!"1".equals(m.getString("pvVideosOff", ""))) {   // Projectivy pide el vídeo a Google cada vez que lo enseña: se quita una vez
+                        ProjectivyService.sp(App.this).edit().putBoolean("pv_videos", false).commit();
+                        m.edit().putString("pvVideosOff", "1").apply();
+                        ProjectivyService.notifyChanged(App.this);
                     }
                     if (!"5.31.1".equals(m.getString("geoNames", ""))) {   // nombres de lugar con las reglas nuevas
                         try { GeoIndex.get(App.this).getWritableDatabase().execSQL("UPDATE photos SET place=NULL"); } catch (Throwable ignored) { }

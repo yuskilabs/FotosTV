@@ -183,6 +183,10 @@ public class AjustesActivity extends SettingsBase {
         cv.addView(row(
             tog("Reproducir vídeos", "video", R.drawable.ic_play, new Bool() { public boolean get() { return Prefs.video(AjustesActivity.this); } }),
             tog("Con sonido", "sound", R.drawable.ic_volume, new Bool() { public boolean get() { return Prefs.sound(AjustesActivity.this); } })));
+        Button videoMax = cycInt("Duración máxima", Extras.VIDEO_MAX, new int[]{0, 15, 30, 60, 120}, new String[]{"entero", "15 s", "30 s", "1 min", "2 min"},
+                R.drawable.ic_timer, "Cada vídeo se ve como mucho ese rato en el pase y el salvapantallas, y luego pasa a lo siguiente. Con «entero» se ve hasta el final.");
+        cv.addView(row(twoFx("En el pase", Extras.PASE_VIDEOS, "solo fotos", "con vídeos", R.drawable.ic_photo,
+                "El pase y el salvapantallas enseñan solo fotos; los vídeos se ven al abrirlos en su álbum. Con vídeos se descarga mucho más, y Google puede limitar la cuenta si lo toma por un uso excesivo."), videoMax));
         cv.addView(row(vqBtn, cache));
         cv.addView(row(
             cyc("Miniaturas", "thumbMB", true, new String[]{"100", "150", "250", "500", "1000", "2000"},
@@ -191,13 +195,11 @@ public class AjustesActivity extends SettingsBase {
             cyc("Vídeos", "videoMB", true, new String[]{"300", "500", "1000", "1500", "3000"},
                 new String[]{"300 MB", "500 MB", "1 GB", "1,5 GB", "3 GB"}, R.drawable.ic_file,
                 new Cur() { public String get() { return String.valueOf(Prefs.videoMB(AjustesActivity.this)); } })));
-        Button videoMax = cycInt("Duración máxima", Extras.VIDEO_MAX, new int[]{0, 15, 30, 60, 120}, new String[]{"entero", "15 s", "30 s", "1 min", "2 min"},
-                R.drawable.ic_timer, "Cada vídeo se ve como mucho ese rato en el pase y el salvapantallas, y luego pasa a lo siguiente. Con «entero» se ve hasta el final.");
         Button cacheUsed = btn("Ver caché usada", R.drawable.ic_info, new View.OnClickListener() {
             public void onClick(View v) { showCacheUsed(); }
         });
         describe(cacheUsed, "Cuánto ocupan ahora las miniaturas y los vídeos guardados, frente al máximo elegido.");
-        cv.addView(row(videoMax, cacheUsed));
+        cv.addView(row(cacheUsed, null));
         
 
         // --- pase de fotos

@@ -51,6 +51,7 @@ final class Extras {
     static final String MUSIC_STOP = "fx_musicStop";   // hora a partir de la cual la música se calla hasta las 8: off | 21 | 22 | 23 | 0
     static final String MUSIC_ORDER = "fx_musicOrder"; // canciones de la carpeta: shuffle | order
     static final String VIDEO_MAX = "fx_videoMax";     // segundos máximos de cada vídeo en el pase (0 = entero)
+    static final String PASE_VIDEOS = "fx_paseVideos"; // vídeos también en el pase y el salvapantallas (apagado: solo fotos)
     static final String HIDE_OCULTAS = "fx_hideOcultas";   // esconde el álbum «Ocultas» de la lista de álbumes
     static final String TIMER = "fx_timer";            // temporizador del pase (minutos, 0 = no)
     // explorador

@@ -3,6 +3,15 @@
 Todas las versiones de FotosTV, de la más reciente a la más antigua.
 El formato sigue la idea de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## 9.1.2
+Muchas menos descargas de vídeo, para que Google no lo tome por un uso excesivo.
+- El pase y el salvapantallas enseñan solo fotos. Los vídeos se ven al abrirlos en su álbum. Para volver a incluirlos: Ajustes › Vídeo y caché › «En el pase».
+- Al actualizar la app ya no se vuelven a revisar todas las fotos y vídeos sin ubicación.
+- La app ya no abre vídeos por su cuenta para averiguar dónde se grabaron: usa la ficha de Google. Solo mira dentro de un vídeo si pides su información. Las ubicaciones ya encontradas se conservan.
+- El fondo de Projectivy deja de incluir vídeos. Se pueden volver a marcar en su pantalla.
+- Si Google limita las descargas, la app deja de pedir vídeos durante horas en vez de insistir, y lo avisa al abrir uno.
+- Al pasar deprisa por varios vídeos en el visor ya no se empieza a descargar cada uno.
+
 ## 9.1.1
 - Pantalla principal: el borde blanco del álbum seleccionado ya no se corta en los extremos de la tira al volver al primero o llegar al último.
 
