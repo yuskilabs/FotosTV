@@ -56,6 +56,20 @@ final class VideoCache {
     java.io.File hdFile(Item it) { return new java.io.File(videoDir(), it.key() + ".mp4"); }
     java.io.File lqFile(Item it) { return new java.io.File(videoDir(), it.key() + ".lq.mp4"); }
 
+    /** ¿Está guardado en la tele? (sin contarlo como usado) */
+    boolean saved(Item it) {
+        java.io.File f = hdFile(it);
+        return f.exists() && f.length() > 10000;
+    }
+
+    /** Claves de los vídeos guardados en la tele. */
+    java.util.Set<String> savedKeys() {
+        java.util.Set<String> s = new java.util.HashSet<String>();
+        String[] ns = videoDir().list();
+        if (ns != null) for (String n : ns) if (n.endsWith(".mp4") && !n.endsWith(".lq.mp4")) s.add(n.substring(0, n.length() - 4));
+        return s;
+    }
+
     static boolean ready(java.io.File f) {
         if (!f.exists() || f.length() <= 10000) return false;
         f.setLastModified(System.currentTimeMillis());      // usado hace poco: se borra el último

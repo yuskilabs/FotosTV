@@ -943,6 +943,9 @@ final class FxLogic {
     /** ¿Es la dirección de un vídeo («=dv», «=m22»…)? */
     static boolean isVideoUrl(String url) { return url != null && url.matches(".*=(dv|m\\d+)$"); }
 
+    /** ¿Puede el pase descargar otro vídeo? day/n = último día en que bajó alguno y cuántos fueron. */
+    static boolean paseRoom(long day, int n, long today, int max) { return day != today || n < max; }
+
     /** Cuánto parar (ms) según la respuesta: 24 h si dice «demasiadas peticiones», 6 h si ha rechazado tres vídeos distintos seguidos. */
     static long gateStop(int code, int refused) {
         if (code == 429) return 24L * 3600000L;

@@ -5,11 +5,16 @@ import android.content.SharedPreferences;
 
 /**
  * Freno de las descargas a Google Fotos. Si Google contesta que hay demasiadas peticiones, la app deja de pedir vídeos (y de
- * revisar ubicaciones y cámaras) durante horas en vez de insistir. La app no abre vídeos por su cuenta: solo el que
- * se quiere ver, o aquel del que se pide la ficha.
+ * revisar ubicaciones y cámaras) durante horas en vez de insistir. Los vídeos solo se abren para verlos o al pedir su
+ * ficha, y el pase puede llevar un tope de vídeos nuevos al día.
  */
 final class VideoGate {
     static final String MSG = "Google ha limitado los vídeos. Prueba de nuevo más tarde.";
+    /** Con «pocos vídeos», los nuevos que el pase y el salvapantallas pueden descargar al día en esta tele. Los guardados no cuentan. */
+    static final int PASE_PER_DAY = 5;
+    /** El límite que Google puso el 25-12-2026 dura 24 h: hasta las 10:00 del día siguiente el pase no descarga ninguno. */
+    private static final long PASE_FROM = 1798275600000L;
+
     private static volatile Context app;
     private static volatile long videoUntil, scanUntil;
     private static int refused;
@@ -52,4 +57,27 @@ final class VideoGate {
         if (c != null) Prefs.meta(c).edit().putLong("gateVideo", videoUntil).putLong("gateScan", scanUntil).commit();
         Diag.i("vídeo", "Google está limitando las descargas (" + code + "): en pausa " + stop / 3600000L + " horas");
     }
+
+    /** ¿Puede el pase descargar vídeos ahora? No, si Google los ha limitado. */
+    static boolean paseOpen() { return !blocked() && System.currentTimeMillis() >= PASE_FROM; }
+
+    /** Con «pocos vídeos», ¿queda alguno nuevo por descargar hoy? */
+    static synchronized boolean paseRoom() {
+        Context c = app;
+        if (c == null || !paseOpen()) return false;
+        SharedPreferences m = Prefs.meta(c);
+        return FxLogic.paseRoom(m.getLong("paseDay", 0), m.getInt("paseN", 0), today(System.currentTimeMillis()), PASE_PER_DAY);
+    }
+
+    /** Gasta uno de los vídeos nuevos del día; false si ya no quedan. */
+    static synchronized boolean takePase() {
+        if (!paseRoom()) return false;
+        SharedPreferences m = Prefs.meta(app);
+        long d = today(System.currentTimeMillis());
+        int n = m.getLong("paseDay", 0) == d ? m.getInt("paseN", 0) : 0;
+        m.edit().putLong("paseDay", d).putInt("paseN", n + 1).commit();
+        return true;
+    }
+
+    private static long today(long now) { return FxLogic.dayKey(now, java.util.TimeZone.getDefault()); }
 }

@@ -3,6 +3,10 @@
 Todas las versiones de FotosTV, de la más reciente a la más antigua.
 El formato sigue la idea de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## 9.2
+- Vuelven los vídeos al pase y al salvapantallas, con la calidad de siempre. En Ajustes › Vídeo y caché › «En el pase» eliges: «pocos vídeos» (al empezar), «todos los vídeos» o «solo fotos».
+- «Pocos vídeos»: como mucho 5 vídeos nuevos al día en cada tele. Los que ya están guardados en la tele no cuentan y, con orden al azar, se repiten sin volver a descargarse.
+
 ## 9.1.2
 Muchas menos descargas de vídeo, para que Google no lo tome por un uso excesivo.
 - El pase y el salvapantallas enseñan solo fotos. Los vídeos se ven al abrirlos en su álbum. Para volver a incluirlos: Ajustes › Vídeo y caché › «En el pase».

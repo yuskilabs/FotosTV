@@ -1,6 +1,6 @@
 {
-  "version": "9.1.2",
+  "version": "9.2",
   "apk": "https://raw.githubusercontent.com/yuskilabs/fotostv/main/dist/FotosTV.apk",
-  "size": 1194915,
-  "notes": "Muchas menos descargas de vídeo, para que Google no lo tome por un uso excesivo.\n- El pase y el salvapantallas enseñan solo fotos. Los vídeos se ven al abrirlos en su álbum. Para volver a incluirlos: Ajustes › Vídeo y caché › «En el pase».\n- Al actualizar la app ya no se vuelven a revisar todas las fotos y vídeos sin ubicación.\n- La app ya no abre vídeos por su cuenta para averiguar dónde se grabaron: usa la ficha de Google. Solo mira dentro de un vídeo si pides su información. Las ubicaciones ya encontradas se conservan.\n- El fondo de Projectivy deja de incluir vídeos. Se pueden volver a marcar en su pantalla.\n- Si Google limita las descargas, la app deja de pedir vídeos durante horas en vez de insistir, y lo avisa al abrir uno.\n- Al pasar deprisa por varios vídeos en el visor ya no se empieza a descargar cada uno."
+  "size": 1199011,
+  "notes": "- Vuelven los vídeos al pase y al salvapantallas, con la calidad de siempre. En Ajustes › Vídeo y caché › «En el pase» eliges: «pocos vídeos» (al empezar), «todos los vídeos» o «solo fotos».\n- «Pocos vídeos»: como mucho 5 vídeos nuevos al día en cada tele. Los que ya están guardados en la tele no cuentan y, con orden al azar, se repiten sin volver a descargarse."
 }

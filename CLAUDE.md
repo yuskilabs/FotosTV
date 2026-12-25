@@ -28,7 +28,7 @@ App Android TV / Fire TV / Shield que muestra álbumes compartidos de Google Fot
 - Java 8, **sin lambdas ni AndroidX**; minSdk 21, targetSdk 23.
 - Iconos: vectores `res/drawable/ic_*.xml` (los nuevos con viewport 24).
 - `build.sh` genera `appassets/novedades.txt` a partir de las 8 últimas secciones de `CHANGELOG.md`.
-- Pruebas: lógica pura en `FxLogic` probada en JVM con `tools/test/Tests.java` (`tools/test/run.sh`, 147 comprobaciones). Lo que dependa de Android no se prueba así.
+- Pruebas: lógica pura en `FxLogic` probada en JVM con `tools/test/Tests.java` (`tools/test/run.sh`, 149 comprobaciones). Lo que dependa de Android no se prueba así.
 
 ## Mapa del código (`src/com/yuskilabs/fotostv/`)
 
@@ -52,7 +52,7 @@ App Android TV / Fire TV / Shield que muestra álbumes compartidos de Google Fot
 - La cámara/autor de las marcas de agua se decide por reglas editables en la web.
 
 - Diseño 9.0 (elegido por el dueño): portada con un recuerdo a pantalla completa, colores del logo (constantes en `Ui`: `ACCENT`, `SURFACE`, `CARD`…, `Ui.focused` para lo seleccionado), sin azul y con esquinas redondeadas. «Filtrar» va en la principal y «Estadísticas» y «Viajes» en Ajustes › Explorador. «Viajes» solo enseña fotos de lejos de casa (`FxLogic.homeOf`, `awayTrips`). Los paisajes (`res/drawable-nodpi/bg_*.webp`) salen de `tools/fondos.py`.
-- Descargas de vídeo (9.1.2, tras un aviso de Google por «Distribución de contenido»): el pase y el salvapantallas solo enseñan fotos salvo que se active `fx_paseVideos`. Todo lo que abra un vídeo (`=dv`, `=m22`…) respeta `VideoGate`: ante un 429 se para 24 h, nunca se insiste ni se busca otra vía. Nada automático abre vídeos (ni para la ubicación ni para saber si es un vídeo): solo cuando el usuario lo ve o pide su ficha. **Nunca releer fotos o vídeos en masa al actualizar la app.**
+- Descargas de vídeo (9.1.2 y 9.2, tras un aviso de Google por «Distribución de contenido»): «En el pase» (`fx_paseVid`): pocos (por defecto; `VideoGate.PASE_PER_DAY` = 5 vídeos nuevos al día por tele, sin bajar la calidad, y los guardados se repiten sin descargar), todos o solo fotos. Todo lo que abra un vídeo (`=dv`, `=m22`…) respeta `VideoGate`: ante un 429 se para 24 h, nunca se insiste ni se busca otra vía. Nada automático abre vídeos (ni para la ubicación ni para saber si es un vídeo): solo para verlo (a mano o en el pase, con su tope) o al pedir su ficha. **Nunca releer fotos o vídeos en masa al actualizar la app.**
 
 ## Pendiente (solo si el dueño lo pide)
 

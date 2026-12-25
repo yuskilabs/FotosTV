@@ -23,7 +23,7 @@ Pensada para **Android TV** (probada en una Nvidia Shield TV 2017 con Android TV
 - Abajo, la dirección y el PIN para configurar desde el móvil; OK enseña el código QR.
 
 ### Ver tus álbumes
-- **Salvapantallas** con fotos (y, si quieres, vídeos) de uno o varios álbumes compartidos, directamente desde la nube.
+- **Salvapantallas** con fotos y vídeos de uno o varios álbumes compartidos, directamente desde la nube.
 - **Explorador en la tele**: mosaico de álbumes, mosaico de fotos y pantalla completa, como una galería normal.
 - **Álbumes especiales**: **Todas** (todas las fotos de todos tus álbumes), **Favoritos** y **Ocultas** (con la miniatura difuminada).
 - **Reordenar y renombrar álbumes**: pulsación larga sobre un álbum, «Reordenar álbum» (flechas del mando, OK fija la posición) y «Cambiar nombre» (solo interno, no toca Google Fotos).
@@ -32,15 +32,15 @@ Pensada para **Android TV** (probada en una Nvidia Shield TV 2017 con Android TV
 - **Orden** de cada álbum desde su mosaico: más recientes primero (por defecto), más antiguas primero o aleatorio. El pase de un álbum respeta el orden que elijas; si no eliges ninguno, el pase va aleatorio.
 - **Pase de diapositivas** desde el mosaico. Los botones del mosaico son los mismos en todos los álbumes y ocupan todo el ancho.
 - **Formato** de las fotos: auto, llenar o completo, con fondo difuminado opcional en las verticales.
-- **Fundidos suaves** entre fotos horizontales, verticales y vídeos. Si activas los vídeos en el pase, cada uno solo entra cuando ya tiene unos segundos listos, para que no se pare.
+- **Fundidos suaves** entre fotos horizontales, verticales y vídeos. En el pase, un vídeo solo entra cuando ya tiene unos segundos listos, para que no se pare.
 - **Paso manual instantáneo** en el visor, sin fundido: decenas de fotos se descargan por adelantado para que ◀ ▶ respondan al momento.
 - **Precarga**: las siguientes fotos se preparan antes de que toquen.
 - **Pase que no se atasca**: si una foto falla o se queda colgada al prepararse, se descarta y el pase sigue con otra.
 - **Seguir donde se quedó**: el álbum se reanuda en la última foto vista (opcional).
 
 ### Vídeos
-- Se ven al abrirlos en su álbum. El pase y el salvapantallas enseñan solo fotos, salvo que elijas «con vídeos» en Ajustes › Vídeo y caché › «En el pase».
-- **Freno de descargas**: si Google limita los vídeos, la app espera horas en vez de insistir. La app no abre vídeos por su cuenta: solo el que quieres ver, o aquel del que pides la información.
+- Se ven al abrirlos en su álbum y también en el pase y el salvapantallas. Con **«En el pase»** (Ajustes › Vídeo y caché) eliges: «pocos vídeos» (como mucho 5 nuevos al día en cada tele y, con orden al azar, se repiten los ya guardados), «todos los vídeos» o «solo fotos».
+- **Freno de descargas**: si Google limita los vídeos, la app espera horas en vez de insistir. No se abren vídeos para averiguar dónde se grabaron, salvo que pidas su información.
 - Empiezan al momento mientras se descargan, con búfer (como en YouTube) y línea de tiempo con tiempo transcurrido y restante.
 - Calidad automática, alta o media (en Fire TV la automática usa 720p).
 - Con la barra de tiempo seleccionada (▼) se pausa y se salta ±5 s.

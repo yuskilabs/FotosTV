@@ -185,8 +185,10 @@ public class AjustesActivity extends SettingsBase {
             tog("Con sonido", "sound", R.drawable.ic_volume, new Bool() { public boolean get() { return Prefs.sound(AjustesActivity.this); } })));
         Button videoMax = cycInt("Duración máxima", Extras.VIDEO_MAX, new int[]{0, 15, 30, 60, 120}, new String[]{"entero", "15 s", "30 s", "1 min", "2 min"},
                 R.drawable.ic_timer, "Cada vídeo se ve como mucho ese rato en el pase y el salvapantallas, y luego pasa a lo siguiente. Con «entero» se ve hasta el final.");
-        cv.addView(row(twoFx("En el pase", Extras.PASE_VIDEOS, "solo fotos", "con vídeos", R.drawable.ic_photo,
-                "El pase y el salvapantallas enseñan solo fotos; los vídeos se ven al abrirlos en su álbum. Con vídeos se descarga mucho más, y Google puede limitar la cuenta si lo toma por un uso excesivo."), videoMax));
+        Button paseVid = cyc("En el pase", Extras.PASE_VID, false, new String[]{"few", "all", "none"}, new String[]{"pocos vídeos", "todos los vídeos", "solo fotos"},
+                R.drawable.ic_photo, new Cur() { public String get() { return Extras.str(AjustesActivity.this, Extras.PASE_VID, "few"); } });
+        describe(paseVid, "Pocos: como mucho " + VideoGate.PASE_PER_DAY + " vídeos nuevos al día, y se repiten los ya guardados. Todos: se descarga cada vídeo que toque, y Google puede limitarte por uso excesivo.");
+        cv.addView(row(paseVid, videoMax));
         cv.addView(row(vqBtn, cache));
         cv.addView(row(
             cyc("Miniaturas", "thumbMB", true, new String[]{"100", "150", "250", "500", "1000", "2000"},

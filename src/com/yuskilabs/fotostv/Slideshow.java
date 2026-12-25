@@ -1230,10 +1230,14 @@ class Slideshow {
             Item it = nextItem();
             if (it == null) break;
             if (isHidden(it)) continue;
-            if (skip && knownVideo(it)) {          // pase solo con fotos
-                guard--;
-                if (++jumped > all.size()) break;
-                continue;
+            if (skip && knownVideo(it) && !canPlay(it)) {       // sin vídeos nuevos por hoy: uno de los guardados o, si no, otra foto
+                Item s = savedVideo();
+                if (s == null) {
+                    guard--;
+                    if (++jumped > all.size()) break;
+                    continue;
+                }
+                it = s;
             }
             startBuild(it);
         }
@@ -1244,9 +1248,35 @@ class Slideshow {
         return v != null && v.booleanValue();
     }
 
-    /** ¿El pase se salta los vídeos? Sí, salvo que se pidan en Ajustes o que no haya ninguna foto (entonces sale su imagen fija). */
+    /** ¿Puede salir este vídeo en el pase? Si ya está guardado en la tele o si queda alguno nuevo por descargar hoy. */
+    private boolean canPlay(Item it) {
+        String m = paseVid();
+        return !"none".equals(m) && (vcache.saved(it) || ("all".equals(m) ? VideoGate.paseOpen() : VideoGate.paseRoom()));
+    }
+
+    /** Igual, y apunta la descarga para el tope del día. */
+    private boolean takeVideo(Item it) {
+        return canPlay(it) && (vcache.saved(it) || "all".equals(paseVid()) || VideoGate.takePase());
+    }
+
+    /** Vídeos en el pase: none | few | all. */
+    private String paseVid() { return Prefs.video(ctx) ? Extras.str(ctx, Extras.PASE_VID, "few") : "none"; }
+
+    /** Con orden al azar, un vídeo ya guardado que no haya salido hace poco, para ponerlo en lugar de otro que no se puede bajar hoy. */
+    private Item savedVideo() {
+        if (!isRandom() || "none".equals(paseVid())) return null;
+        java.util.Set<String> ks = vcache.savedKeys();
+        if (ks.isEmpty()) return null;
+        for (Slide q : queue) if (q.item != null) ks.remove(q.item.key());
+        if (cur != null && cur.item != null) ks.remove(cur.item.key());
+        for (int i = Math.max(0, hist.size() - 40); i < hist.size(); i++) ks.remove(hist.get(i).key());
+        List<Item> l = new ArrayList<Item>();
+        for (Item x : all) if (ks.contains(x.key())) l.add(x);
+        return l.isEmpty() ? null : l.get(new java.util.Random().nextInt(l.size()));
+    }
+
+    /** ¿Se salta el pase los vídeos que no pueden salir? Sí, salvo que no haya ninguna foto (entonces sale su imagen fija). */
     private boolean skipVideos() {
-        if (Extras.on(ctx, Extras.PASE_VIDEOS)) return false;
         for (Item x : all) if (!knownVideo(x)) return true;
         return false;
     }
@@ -1275,8 +1305,10 @@ class Slideshow {
             public void run() {
                 boolean isVid = false, skip = false;
                 try {
-                    if (Extras.on(ctx, Extras.PASE_VIDEOS)) isVid = Prefs.video(ctx) && MetaFetcher.isVideo(ctx, it);
-                    else skip = MetaFetcher.isVideo(ctx, it) && skipVideos();
+                    if (MetaFetcher.isVideo(ctx, it)) {
+                        isVid = takeVideo(it);
+                        skip = !isVid && skipVideos();
+                    }
                 } catch (Throwable ignored) { }
                 if (skip) {
                     h.post(new Runnable() {
